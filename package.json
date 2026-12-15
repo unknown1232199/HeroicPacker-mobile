@@ -26,7 +26,8 @@
 	],
 	"scripts": {
 		"start": "webpack serve",
-		"build": "webpack --mode production"
+		"build": "webpack --mode production",
+		"build:android": "npm run build && cap sync android"
 	},
 	"dependencies": {
 		"@jsquash/oxipng": "^2.3.0",
@@ -45,7 +46,9 @@
 		"react-dom": "^19.0.0",
 		"stream": "^0.0.3",
 		"timers": "^0.1.1",
-		"xml2js": "^0.6.2"
+		"xml2js": "^0.6.2",
+		"@capacitor/android": "^8.0.0",
+		"@capacitor/core": "^8.0.0"
 	},
 	"devDependencies": {
 		"@types/file-saver": "^2.0.7",
@@ -59,7 +62,8 @@
 		"typescript": "^5.7.2",
 		"webpack": "^5.97.1",
 		"webpack-cli": "^5.1.4",
-		"webpack-dev-server": "^5.2.0"
+		"webpack-dev-server": "^5.2.0",
+		"@capacitor/cli": "^8.0.0"
 	},
 	"packageManager": "yarn@1.22.22"
 }
