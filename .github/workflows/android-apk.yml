@@ -338,7 +338,7 @@ jobs:
           """
           source = source[:build_types.start()] + signing + source[build_types.start():]
 
-          release = re.search(r"release\\s*\\{", source[build_types.end():])
+          release = re.search(r"release\s*\{", source[build_types.end():])
           if not release:
               raise SystemExit("Could not locate release build type.")
           release_pos = build_types.end() + release.end()
