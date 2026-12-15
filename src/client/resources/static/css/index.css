@@ -1419,13 +1419,23 @@ body {
 	color: #2a2;
 }
 
-.message-box-wrapper,
 .bulk-overlay,
-.processing-overlay,
 .old-browser-overlay,
-.edit-custom-exporter-overlay,
-.sheet-splitter-overlay {
+.edit-custom-exporter-overlay {
 	z-index: 2;
+}
+
+/* Modal stacking: dialogs above the app chrome, processing above dialogs. */
+.sheet-splitter-overlay {
+	z-index: 10;
+}
+
+.message-box-wrapper {
+	z-index: 11;
+}
+
+.processing-overlay {
+	z-index: 12;
 }
 
 .stats-info-item {
@@ -1913,11 +1923,6 @@ body {
 		box-sizing: border-box;
 	}
 
-	/* Keep alerts and processing feedback above the portaled sheet splitter. */
-	.message-box-wrapper,
-	.processing-overlay {
-		z-index: 11;
-	}
 }
 
 @media (max-width: 480px) {
