@@ -20,6 +20,7 @@ let repackInfo: RepackInfoEvent | null = null;
 let savedSnapshot: string | null = null;
 let autosaveTimer: ReturnType<typeof setTimeout> | null = null;
 let restoringAutosave = false;
+let autosaveRevision = 0;
 
 const AUTOSAVE_DB = "heroic-packer-mobile";
 const AUTOSAVE_STORE = "projects";
@@ -58,16 +59,41 @@ async function readAutosave(): Promise<Blob | null> {
 }
 
 function scheduleAutosave() {
-	if (restoringAutosave || !hasImages()) return;
+	if (restoringAutosave) return;
 	if (autosaveTimer) clearTimeout(autosaveTimer);
+	autosaveTimer = null;
+	const revision = ++autosaveRevision;
+	if (!hasImages()) return;
 	autosaveTimer = setTimeout(async () => {
+		autosaveTimer = null;
 		try {
-			await storeAutosave(await writeProject(currentState(), appVersion));
-			markSaved();
+			const blob = await writeProject(currentState(), appVersion);
+			if (revision !== autosaveRevision || !hasImages()) return;
+			await storeAutosave(blob);
+			if (revision === autosaveRevision) markSaved();
 		} catch (error) {
 			console.error("Automatic project save failed", error);
 		}
 	}, 900);
+}
+
+export async function clearAutosave() {
+	++autosaveRevision;
+	if (autosaveTimer) clearTimeout(autosaveTimer);
+	autosaveTimer = null;
+	try {
+		const db = await openAutosaveDb();
+		await new Promise<void>((resolve, reject) => {
+			const transaction = db.transaction(AUTOSAVE_STORE, "readwrite");
+			transaction.objectStore(AUTOSAVE_STORE).delete(AUTOSAVE_KEY);
+			transaction.oncomplete = () => resolve();
+			transaction.onerror = () => reject(transaction.error);
+			transaction.onabort = () => reject(transaction.error);
+		});
+		db.close();
+	} catch (error) {
+		console.error("Could not clear automatic project save", error);
+	}
 }
 
 async function restoreAutosave() {
