@@ -39,11 +39,203 @@ jobs:
       - name: Install dependencies
         run: npm install
 
+      - name: Configure native Android export
+        run: |
+          cat > src/client/utils/Downloader.ts <<'EOF'
+          import * as JSZip from 'jszip';
+          import * as FileSaver from 'file-saver';
+          import { Capacitor, registerPlugin } from '@capacitor/core';
+          import type { FileData } from 'types';
+
+          interface NativeDownloadsPlugin {
+            save(options: { fileName: string; data: string }): Promise<{ uri: string }>;
+          }
+
+          const NativeDownloads = registerPlugin<NativeDownloadsPlugin>('NativeDownloads');
+
+          function blobToBase64(blob: Blob): Promise<string> {
+            return new Promise((resolve, reject) => {
+              const reader = new FileReader();
+              reader.onload = () => {
+                const result = String(reader.result || "");
+                resolve(result.substring(result.indexOf(",") + 1));
+              };
+              reader.onerror = () => reject(reader.error);
+              reader.readAsDataURL(blob);
+            });
+          }
+
+          class Downloader {
+            static async run(files: FileData[], fileName: string) {
+              const zip = new JSZip();
+              const now = new Date();
+              const date = new Date(now.getTime() - now.getTimezoneOffset() * 60000);
+
+              for (const file of files) {
+                zip.file(file.name, file.content, { base64: !!file.base64, date });
+              }
+
+              if (fileName.split('.').pop() !== 'zip') fileName += '.zip';
+
+              try {
+                const content = await zip.generateAsync({
+                  type: 'blob',
+                  compression: 'STORE'
+                });
+
+                if (Capacitor.isNativePlatform()) {
+                  await NativeDownloads.save({
+                    fileName,
+                    data: await blobToBase64(content)
+                  });
+                } else {
+                  FileSaver.saveAs(content, fileName);
+                }
+              }
+              catch (error) {
+                console.error("Export failed", error);
+                throw error;
+              }
+            }
+          }
+
+          export default Downloader;
+          EOF
+
       - name: Build web app
         run: npm run build
 
       - name: Generate Android project
         run: npx cap add android
+
+      - name: Install native Downloads plugin
+        run: |
+          JAVA_DIR="android/app/src/main/java/com/unknown/heroicpacker/mobile"
+          mkdir -p "$JAVA_DIR"
+
+          cat > "$JAVA_DIR/NativeDownloadsPlugin.java" <<'EOF'
+          package com.unknown.heroicpacker.mobile;
+
+          import android.content.ContentResolver;
+          import android.content.ContentValues;
+          import android.net.Uri;
+          import android.os.Build;
+          import android.os.Environment;
+          import android.provider.MediaStore;
+          import android.util.Base64;
+          import android.widget.Toast;
+
+          import com.getcapacitor.JSObject;
+          import com.getcapacitor.Plugin;
+          import com.getcapacitor.PluginCall;
+          import com.getcapacitor.PluginMethod;
+          import com.getcapacitor.annotation.CapacitorPlugin;
+
+          import java.io.OutputStream;
+
+          @CapacitorPlugin(name = "NativeDownloads")
+          public class NativeDownloadsPlugin extends Plugin {
+
+              @PluginMethod
+              public void save(PluginCall call) {
+                  String fileName = call.getString("fileName");
+                  String encodedData = call.getString("data");
+
+                  if (fileName == null || encodedData == null) {
+                      call.reject("Missing file name or ZIP data");
+                      return;
+                  }
+
+                  if (Build.VERSION.SDK_INT < Build.VERSION_CODES.Q) {
+                      call.reject("Android 10 or newer is required for this export method");
+                      return;
+                  }
+
+                  ContentResolver resolver = getContext().getContentResolver();
+                  Uri uri = null;
+
+                  try {
+                      ContentValues values = new ContentValues();
+                      values.put(MediaStore.Downloads.DISPLAY_NAME, fileName);
+                      values.put(MediaStore.Downloads.MIME_TYPE, "application/zip");
+                      values.put(
+                          MediaStore.Downloads.RELATIVE_PATH,
+                          Environment.DIRECTORY_DOWNLOADS + "/heroic"
+                      );
+                      values.put(MediaStore.Downloads.IS_PENDING, 1);
+
+                      uri = resolver.insert(
+                          MediaStore.Downloads.EXTERNAL_CONTENT_URI,
+                          values
+                      );
+
+                      if (uri == null) {
+                          throw new Exception("Could not create the export file");
+                      }
+
+                      byte[] data = Base64.decode(encodedData, Base64.DEFAULT);
+
+                      try (OutputStream output = resolver.openOutputStream(uri)) {
+                          if (output == null) {
+                              throw new Exception("Could not open the export file");
+                          }
+                          output.write(data);
+                          output.flush();
+                      }
+
+                      ContentValues completed = new ContentValues();
+                      completed.put(MediaStore.Downloads.IS_PENDING, 0);
+                      resolver.update(uri, completed, null, null);
+
+                      getActivity().runOnUiThread(() ->
+                          Toast.makeText(
+                              getContext(),
+                              "Saved in Download/heroic",
+                              Toast.LENGTH_SHORT
+                          ).show()
+                      );
+
+                      JSObject result = new JSObject();
+                      result.put("uri", uri.toString());
+                      call.resolve(result);
+
+                  } catch (Exception error) {
+                      if (uri != null) {
+                          resolver.delete(uri, null, null);
+                      }
+
+                      String message = error.getMessage() != null
+                          ? error.getMessage()
+                          : "Export failed";
+
+                      getActivity().runOnUiThread(() ->
+                          Toast.makeText(
+                              getContext(),
+                              "Error al exportar: " + message,
+                              Toast.LENGTH_LONG
+                          ).show()
+                      );
+
+                      call.reject(message, error);
+                  }
+              }
+          }
+          EOF
+
+          cat > "$JAVA_DIR/MainActivity.java" <<'EOF'
+          package com.unknown.heroicpacker.mobile;
+
+          import android.os.Bundle;
+          import com.getcapacitor.BridgeActivity;
+
+          public class MainActivity extends BridgeActivity {
+              @Override
+              public void onCreate(Bundle savedInstanceState) {
+                  registerPlugin(NativeDownloadsPlugin.class);
+                  super.onCreate(savedInstanceState);
+              }
+          }
+          EOF
 
       - name: Apply Heroic Packer launcher icon
         run: |
