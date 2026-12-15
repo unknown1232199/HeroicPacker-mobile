@@ -45,6 +45,39 @@ jobs:
       - name: Generate Android project
         run: npx cap add android
 
+      - name: Apply Heroic Packer launcher icon
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y imagemagick
+
+          ICON="src/client/resources/static/images/logoBig.png"
+          RES="android/app/src/main/res"
+
+          # Legacy launcher icons for older Android versions.
+          for spec in "mdpi:48" "hdpi:72" "xhdpi:96" "xxhdpi:144" "xxxhdpi:192"; do
+            density="${spec%%:*}"
+            size="${spec##*:}"
+            mkdir -p "$RES/mipmap-$density"
+            convert "$ICON" -resize "${size}x${size}" -gravity center -background '#151923' -extent "${size}x${size}" "$RES/mipmap-$density/ic_launcher.png"
+            cp "$RES/mipmap-$density/ic_launcher.png" "$RES/mipmap-$density/ic_launcher_round.png"
+          done
+
+          # Adaptive icon foreground stays inside Android's safe area.
+          mkdir -p "$RES/drawable-nodpi" "$RES/mipmap-anydpi-v26"
+          convert "$ICON" -resize 300x300 -gravity center -background none -extent 432x432 "$RES/drawable-nodpi/ic_launcher_foreground.png"
+          cat > "$RES/values_launcher_icon.xml" <<'EOF'
+          <resources>
+            <color name="heroic_launcher_background">#151923</color>
+          </resources>
+          EOF
+          cat > "$RES/mipmap-anydpi-v26/ic_launcher.xml" <<'EOF'
+          <adaptive-icon xmlns:android="http://schemas.android.com/apk/res/android">
+            <background android:drawable="@color/heroic_launcher_background" />
+            <foreground android:drawable="@drawable/ic_launcher_foreground" />
+          </adaptive-icon>
+          EOF
+          cp "$RES/mipmap-anydpi-v26/ic_launcher.xml" "$RES/mipmap-anydpi-v26/ic_launcher_round.xml"
+
       - name: Sync native Android project
         run: npx cap sync android
 
