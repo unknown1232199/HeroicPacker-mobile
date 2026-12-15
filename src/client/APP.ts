@@ -149,7 +149,9 @@ class APP {
 		const pixelFormat = textureFormat === "png" ? "RGBA8888" : "RGB888";
 
 		const scale = this.packScale;
-		const optimizePNG = textureFormat === "png" && (this.packOptions.optimizePNG ?? true);
+		const deviceMemory = (navigator as Navigator & { deviceMemory?: number }).deviceMemory;
+		const lowMemoryDevice = typeof deviceMemory === "number" && deviceMemory <= 4;
+		const optimizePNG = textureFormat === "png" && (this.packOptions.optimizePNG ?? true) && !lowMemoryDevice;
 		const sheetNames: string[] = [];
 		const checked: CheckedSheet[] = [];
 
