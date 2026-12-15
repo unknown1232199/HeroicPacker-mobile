@@ -1,0 +1,70 @@
+name: Generate Heroic Packer signing key
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  generate:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Set up Java
+        uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: 21
+
+      - name: Validate signing password
+        env:
+          ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+        run: |
+          set -euo pipefail
+          if [ -z "$ANDROID_KEYSTORE_PASSWORD" ]; then
+            echo "::error::Create the ANDROID_KEYSTORE_PASSWORD repository secret before running this workflow."
+            exit 1
+          fi
+          if [ "${#ANDROID_KEYSTORE_PASSWORD}" -lt 20 ]; then
+            echo "::error::ANDROID_KEYSTORE_PASSWORD must contain at least 20 characters."
+            exit 1
+          fi
+
+      - name: Generate keystore and encrypted package
+        env:
+          ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+        run: |
+          set -euo pipefail
+          sudo apt-get update
+          sudo apt-get install -y p7zip-full
+
+          mkdir -p signing-output
+          keytool -genkeypair -noprompt \
+            -keystore signing-output/heroic-packer-release.jks \
+            -storetype JKS \
+            -alias heroicpacker \
+            -keyalg RSA \
+            -keysize 4096 \
+            -validity 10000 \
+            -storepass "$ANDROID_KEYSTORE_PASSWORD" \
+            -keypass "$ANDROID_KEYSTORE_PASSWORD" \
+            -dname "CN=Heroic Packer, OU=Android, O=Unknown, L=Unknown, ST=Unknown, C=AR"
+
+          base64 -w 0 signing-output/heroic-packer-release.jks > signing-output/ANDROID_KEYSTORE_BASE64.txt
+
+          7z a -tzip -mem=AES256 -p"$ANDROID_KEYSTORE_PASSWORD" \
+            heroic-packer-signing-encrypted.zip \
+            signing-output/heroic-packer-release.jks \
+            signing-output/ANDROID_KEYSTORE_BASE64.txt
+
+          rm -rf signing-output
+          sha256sum heroic-packer-signing-encrypted.zip
+
+      - name: Upload encrypted signing package
+        uses: actions/upload-artifact@v7
+        with:
+          name: Heroic-Packer-Signing-Key-Encrypted
+          path: heroic-packer-signing-encrypted.zip
+          if-no-files-found: error
+          retention-days: 1
