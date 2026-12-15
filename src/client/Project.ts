@@ -18,6 +18,71 @@ const LOCAL_OPTIONS: ReadonlyArray<keyof PackOptions> = ["statsSI", "previewBlen
 
 let repackInfo: RepackInfoEvent | null = null;
 let savedSnapshot: string | null = null;
+let autosaveTimer: ReturnType<typeof setTimeout> | null = null;
+let restoringAutosave = false;
+
+const AUTOSAVE_DB = "heroic-packer-mobile";
+const AUTOSAVE_STORE = "projects";
+const AUTOSAVE_KEY = "latest";
+
+function openAutosaveDb(): Promise<IDBDatabase> {
+	return new Promise((resolve, reject) => {
+		const request = indexedDB.open(AUTOSAVE_DB, 1);
+		request.onupgradeneeded = () => request.result.createObjectStore(AUTOSAVE_STORE);
+		request.onsuccess = () => resolve(request.result);
+		request.onerror = () => reject(request.error);
+	});
+}
+
+async function storeAutosave(blob: Blob) {
+	const db = await openAutosaveDb();
+	await new Promise<void>((resolve, reject) => {
+		const transaction = db.transaction(AUTOSAVE_STORE, "readwrite");
+		transaction.objectStore(AUTOSAVE_STORE).put(blob, AUTOSAVE_KEY);
+		transaction.oncomplete = () => resolve();
+		transaction.onerror = () => reject(transaction.error);
+		transaction.onabort = () => reject(transaction.error);
+	});
+	db.close();
+}
+
+async function readAutosave(): Promise<Blob | null> {
+	const db = await openAutosaveDb();
+	const result = await new Promise<Blob | null>((resolve, reject) => {
+		const request = db.transaction(AUTOSAVE_STORE, "readonly").objectStore(AUTOSAVE_STORE).get(AUTOSAVE_KEY);
+		request.onsuccess = () => resolve(request.result ?? null);
+		request.onerror = () => reject(request.error);
+	});
+	db.close();
+	return result;
+}
+
+function scheduleAutosave() {
+	if (restoringAutosave || !hasImages()) return;
+	if (autosaveTimer) clearTimeout(autosaveTimer);
+	autosaveTimer = setTimeout(async () => {
+		try {
+			await storeAutosave(await writeProject(currentState(), appVersion));
+			markSaved();
+		} catch (error) {
+			console.error("Automatic project save failed", error);
+		}
+	}, 900);
+}
+
+async function restoreAutosave() {
+	try {
+		const blob = await readAutosave();
+		if (!blob || hasImages()) return;
+		restoringAutosave = true;
+		applyState(await readProject(blob));
+		markSaved();
+	} catch (error) {
+		console.error("Could not restore automatic project save", error);
+	} finally {
+		restoringAutosave = false;
+	}
+}
 let nextId = 0;
 const ids = new WeakMap<object, number>();
 
@@ -197,7 +262,11 @@ function onBeforeUnload(e: BeforeUnloadEvent) {
 }
 
 export function initProjects() {
-	TypedObserver.repackInfo.on(info => { repackInfo = info; });
+	TypedObserver.repackInfo.on(info => { repackInfo = info; scheduleAutosave(); });
+	TypedObserver.imagesListChanged.on(scheduleAutosave);
+	TypedObserver.packOptionsChanged.on(scheduleAutosave);
+	TypedObserver.packExporterChanged.on(scheduleAutosave);
 	globalThis.addEventListener("keydown", onKeyDown);
 	globalThis.addEventListener("beforeunload", onBeforeUnload);
+	void restoreAutosave();
 }
