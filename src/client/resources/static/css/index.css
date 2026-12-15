@@ -1828,3 +1828,129 @@ body {
 		height: 96px;
 	}
 }
+
+
+/* Mobile usability refinements. These styles only affect layout and touch comfort. */
+@media (max-width: 900px) {
+	html,
+	body,
+	.main-container {
+		min-height: 100%;
+		height: 100%;
+		overscroll-behavior: none;
+	}
+
+	.main-header {
+		position: relative;
+		z-index: 4;
+		padding: 8px 10px;
+		gap: 8px;
+	}
+
+	.main-header .left-align,
+	.main-header .right-align {
+		min-width: 0;
+		max-width: 100%;
+	}
+
+	.main-header .right-align {
+		flex: 1 1 100%;
+		justify-content: flex-start;
+	}
+
+	.main-header-controls {
+		display: flex;
+		gap: 6px;
+		align-items: center;
+	}
+
+	.main-header-controls .btn,
+	.main-header-language select {
+		min-height: 40px;
+		box-sizing: border-box;
+	}
+
+	.mobile-tabs {
+		position: relative;
+		z-index: 3;
+		padding-bottom: env(safe-area-inset-bottom, 0);
+		box-shadow: 0 -1px 8px rgba(0, 0, 0, 0.12);
+	}
+
+	.mobile-tab {
+		min-height: 48px;
+		display: flex;
+		align-items: center;
+		justify-content: center;
+		touch-action: manipulation;
+	}
+
+	.images-tree,
+	.props-list,
+	.results-view-container,
+	.bulk-list,
+	.fla-import-list {
+		-webkit-overflow-scrolling: touch;
+		overscroll-behavior: contain;
+	}
+
+	.btn,
+	.edit-btn,
+	.image-list-item,
+	.mobile-tab,
+	.tools-menu-item {
+		touch-action: manipulation;
+	}
+
+	.message-box-wrapper,
+	.bulk-overlay,
+	.processing-overlay,
+	.old-browser-overlay,
+	.edit-custom-exporter-overlay,
+	.sheet-splitter-overlay {
+		padding: env(safe-area-inset-top, 0) 0 env(safe-area-inset-bottom, 0);
+		box-sizing: border-box;
+	}
+}
+
+@media (max-width: 480px) {
+	.main-header-app-name {
+		font-size: 14px;
+	}
+
+	.main-header-app-name img {
+		height: 26px;
+	}
+
+	.main-header .left-align {
+		flex-wrap: wrap;
+	}
+
+	.main-header-discord,
+	.main-header-github,
+	.main-header-ko-fi {
+		margin-left: 2px;
+	}
+
+	.main-header-discord img,
+	.main-header-github img,
+	.main-header-ko-fi img {
+		height: 21px;
+		width: auto;
+	}
+
+	.main-header-language select {
+		max-width: 132px;
+	}
+
+	.mobile-tab {
+		font-size: 13px;
+		padding-left: 2px;
+		padding-right: 2px;
+	}
+
+	.images-controllers .btn {
+		margin: 3px 2px;
+		padding: 10px 8px;
+	}
+}
