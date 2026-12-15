@@ -266,6 +266,8 @@ export function initProjects() {
 	TypedObserver.imagesListChanged.on(scheduleAutosave);
 	TypedObserver.packOptionsChanged.on(scheduleAutosave);
 	TypedObserver.packExporterChanged.on(scheduleAutosave);
+	TypedObserver.storedOrderChanged.on(scheduleAutosave);
+	TypedObserver.imageRenamed.on(scheduleAutosave);
 	globalThis.addEventListener("keydown", onKeyDown);
 	globalThis.addEventListener("beforeunload", onBeforeUnload);
 	void restoreAutosave();
