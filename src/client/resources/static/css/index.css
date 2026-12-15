@@ -1912,6 +1912,12 @@ body {
 		padding: env(safe-area-inset-top, 0) 0 env(safe-area-inset-bottom, 0);
 		box-sizing: border-box;
 	}
+
+	/* Keep alerts and processing feedback above the portaled sheet splitter. */
+	.message-box-wrapper,
+	.processing-overlay {
+		z-index: 11;
+	}
 }
 
 @media (max-width: 480px) {
