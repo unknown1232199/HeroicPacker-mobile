@@ -184,7 +184,7 @@ async function readImages(zip: JSZip, frames: readonly SavedFrame[]) {
 	}
 
 	try {
-		await Promise.all([...sources.values()].map(source => source.element.decode()));
+		for (const source of sources.values()) await source.element.decode();
 	}
 	catch {
 		throw new ProjectError();
