@@ -1,0 +1,8 @@
+{
+  "appId": "com.unknown.herocpacker.mobile",
+  "appName": "Heroic Packer Mobile",
+  "webDir": "dist",
+  "server": {
+    "androidScheme": "https"
+  }
+}
