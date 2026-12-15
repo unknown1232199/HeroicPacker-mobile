@@ -1,3 +1,4 @@
+import { Capacitor } from '@capacitor/core';
 import { Observer, GLOBAL_EVENT } from './Observer';
 import TextureRenderer from './utils/TextureRenderer';
 import { getFilterByType } from './filters';
@@ -150,7 +151,7 @@ class APP {
 
 		const scale = this.packScale;
 		const deviceMemory = (navigator as Navigator & { deviceMemory?: number }).deviceMemory;
-		const lowMemoryDevice = typeof deviceMemory === "number" && deviceMemory <= 4;
+		const lowMemoryDevice = Capacitor.isNativePlatform() && (deviceMemory === undefined || deviceMemory <= 4);
 		const optimizePNG = textureFormat === "png" && (this.packOptions.optimizePNG ?? true) && !lowMemoryDevice;
 		const sheetNames: string[] = [];
 		const checked: CheckedSheet[] = [];
