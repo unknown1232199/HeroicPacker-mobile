@@ -137,7 +137,7 @@ export function writeProject(state: ProjectState, appVersion: string): Promise<B
 	};
 	zip.file(MANIFEST_FILE, JSON.stringify(manifest, null, "\t"));
 
-	return zip.generateAsync({ type: "blob", compression: "DEFLATE", compressionOptions: { level: 6 } });
+	return zip.generateAsync({ type: "blob", compression: "DEFLATE", compressionOptions: { level: 1 } });
 }
 
 async function readManifest(zip: JSZip): Promise<Manifest> {
