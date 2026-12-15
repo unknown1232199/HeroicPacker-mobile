@@ -7,6 +7,7 @@ on:
       - mobile
     paths:
       - "src/**"
+      - "docs/MOBILE.md"
       - "package.json"
       - "capacitor.config.json"
       - "webpack.config.js"
