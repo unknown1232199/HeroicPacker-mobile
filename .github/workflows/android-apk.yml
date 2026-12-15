@@ -65,7 +65,8 @@ jobs:
           # Adaptive icon foreground stays inside Android's safe area.
           mkdir -p "$RES/drawable-nodpi" "$RES/mipmap-anydpi-v26"
           convert "$ICON" -resize 300x300 -gravity center -background none -extent 432x432 "$RES/drawable-nodpi/ic_launcher_foreground.png"
-          cat > "$RES/values_launcher_icon.xml" <<'EOF'
+          mkdir -p "$RES/values"
+          cat > "$RES/values/heroic_launcher.xml" <<'EOF'
           <resources>
             <color name="heroic_launcher_background">#151923</color>
           </resources>
