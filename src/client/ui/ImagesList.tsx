@@ -16,7 +16,7 @@ import type { LoadedImages } from 'api/types';
 import APP from 'client/APP';
 import { animationKey } from 'api/utils/Character';
 import { frameName, frameNaming, replaceInOrder } from 'api/utils/FrameTiming';
-import { hasUnsavedChanges, markSaved, openProject } from '../Project';
+import { clearAutosave, hasUnsavedChanges, markSaved, openProject } from '../Project';
 import { isProjectFile } from '../utils/ProjectFile';
 import { animationIsEmpty, animationLabelNames, removeAnimation } from '../utils/FlaAnimation';
 import { hasSheetData, readDroppedSheets, type DroppedSheets } from '../utils/DroppedSheets';
@@ -270,6 +270,7 @@ class ImagesList extends React.Component<Props, State> {
 	}
 
 	doClear = () => {
+		void clearAutosave();
 		TypedObserver.imagesListChanged.emit({});
 		TypedObserver.imagesListSelectedChanged.emit([]);
 		APP.i.api.reset();
