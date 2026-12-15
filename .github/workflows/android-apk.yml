@@ -86,10 +86,14 @@ jobs:
         working-directory: android
         run: ./gradlew assembleDebug --no-daemon
 
+      - name: Generate unique artifact name
+        id: artifact_name
+        run: echo "name=Heroic-Packer-$(openssl rand -hex 3)" >> "$GITHUB_OUTPUT"
+
       - name: Upload APK
         uses: actions/upload-artifact@v4
         with:
-          name: heroic-packer-mobile-debug
+          name: ${{ steps.artifact_name.outputs.name }}
           path: android/app/build/outputs/apk/debug/app-debug.apk
           if-no-files-found: error
           retention-days: 14
