@@ -36,6 +36,21 @@ jobs:
           distribution: temurin
           java-version: 21
 
+      - name: Validate Android signing secrets
+        env:
+          ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+        run: |
+          set -euo pipefail
+          if [ -z "$ANDROID_KEYSTORE_BASE64" ]; then
+            echo "::error::Missing repository secret ANDROID_KEYSTORE_BASE64."
+            exit 1
+          fi
+          if [ -z "$ANDROID_KEYSTORE_PASSWORD" ]; then
+            echo "::error::Missing repository secret ANDROID_KEYSTORE_PASSWORD."
+            exit 1
+          fi
+
       - name: Install dependencies
         run: npm install
 
@@ -274,18 +289,80 @@ jobs:
       - name: Sync native Android project
         run: npx cap sync android
 
-      - name: Build debug APK
+      - name: Configure permanent Android signing
+        env:
+          ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+        run: |
+          set -euo pipefail
+          KEYSTORE_PATH="$RUNNER_TEMP/heroic-packer-release.jks"
+          printf '%s' "$ANDROID_KEYSTORE_BASE64" | base64 --decode > "$KEYSTORE_PATH"
+          test -s "$KEYSTORE_PATH"
+          echo "ANDROID_KEYSTORE_FILE=$KEYSTORE_PATH" >> "$GITHUB_ENV"
+          echo "ANDROID_VERSION_NAME=mobile-${GITHUB_SHA::7}" >> "$GITHUB_ENV"
+          echo "ANDROID_VERSION_CODE=$((100000 + GITHUB_RUN_NUMBER))" >> "$GITHUB_ENV"
+
+          python3 - <<'PY'
+          from pathlib import Path
+          import re
+
+          gradle = Path("android/app/build.gradle")
+          if not gradle.exists():
+              raise SystemExit("Expected android/app/build.gradle was not generated.")
+
+          source = gradle.read_text()
+          if "signingConfigs" in source or "versionName System.getenv" in source:
+              raise SystemExit("Signing configuration already exists; refusing to apply it twice.")
+
+          default_config = re.search(r"defaultConfig\s*\{", source)
+          build_types = re.search(r"buildTypes\s*\{", source)
+          if not default_config or not build_types:
+              raise SystemExit("Could not locate defaultConfig/buildTypes in generated Gradle file.")
+
+          source = source[:default_config.end()] + """
+                  versionCode Integer.parseInt(System.getenv("ANDROID_VERSION_CODE"))
+                  versionName System.getenv("ANDROID_VERSION_NAME")
+          """ + source[default_config.end():]
+
+          build_types = re.search(r"buildTypes\s*\{", source)
+          signing = """
+              signingConfigs {
+                  release {
+                      storeFile file(System.getenv("ANDROID_KEYSTORE_FILE"))
+                      storePassword System.getenv("ANDROID_KEYSTORE_PASSWORD")
+                      keyAlias "heroicpacker"
+                      keyPassword System.getenv("ANDROID_KEYSTORE_PASSWORD")
+                  }
+              }
+
+          """
+          source = source[:build_types.start()] + signing + source[build_types.start():]
+
+          release = re.search(r"release\s*\{", source[build_types.start() + len(signing):])
+          if not release:
+              raise SystemExit("Could not locate release build type.")
+          release_pos = build_types.start() + len(signing) + release.end()
+          source = source[:release_pos] + """
+                      signingConfig signingConfigs.release
+          """ + source[release_pos:]
+
+          gradle.write_text(source)
+          PY
+
+      - name: Build signed release APK
         working-directory: android
-        run: ./gradlew assembleDebug --no-daemon
+        env:
+          ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+        run: ./gradlew assembleRelease --no-daemon
 
       - name: Generate unique artifact name
         id: artifact_name
-        run: echo "name=Heroic-Packer-$(openssl rand -hex 3)" >> "$GITHUB_OUTPUT"
+        run: echo "name=Heroic-Packer-${GITHUB_SHA::7}" >> "$GITHUB_OUTPUT"
 
-      - name: Upload APK
+      - name: Upload signed APK
         uses: actions/upload-artifact@v7
         with:
           name: ${{ steps.artifact_name.outputs.name }}
-          path: android/app/build/outputs/apk/debug/app-debug.apk
+          path: android/app/build/outputs/apk/release/app-release.apk
           if-no-files-found: error
           retention-days: 14
