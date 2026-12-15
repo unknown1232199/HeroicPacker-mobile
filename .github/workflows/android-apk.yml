@@ -338,7 +338,7 @@ jobs:
           """
           source = source[:build_types.start()] + signing + source[build_types.start():]
 
-          build_types = re.search(r"buildTypes\\s*\\{", source)
+          build_types = re.search(r"buildTypes\s*\{", source)
           if not build_types:
               raise SystemExit("Could not locate buildTypes after adding signing configuration.")
 
