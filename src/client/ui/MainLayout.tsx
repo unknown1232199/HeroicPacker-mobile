@@ -1,4 +1,5 @@
 import * as React from 'react';
+import { createPortal } from 'react-dom';
 
 import ImagesList from './ImagesList';
 import MainHeader from './MainHeader';
@@ -191,7 +192,7 @@ class MainLayout extends React.Component<Props, State> {
 					<PackResults/>
 					{this.state.browserBlocker ? (<OldBrowserBlocker/>) : null}
 					{this.state.editCustomExporter ? (<EditCustomExporter/>) : null}
-					{this.state.sheetSplitter ? (<SheetSplitter/>) : null}
+					{this.state.sheetSplitter ? createPortal(<SheetSplitter/>, document.body) : null}
 					{this.state.bulkOptimizer ? (<BulkOptimizer/>) : null}
 					{this.state.sheetCompare ? (<SheetCompare/>) : null}
 					{this.state.noteSkinCheck ? (<NoteSkinChecker/>) : null}
