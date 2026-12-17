@@ -5,6 +5,8 @@ on:
   push:
     branches:
       - mobile
+    tags:
+      - "v*"
     paths:
       - "src/**"
       - "docs/MOBILE.md"
@@ -14,7 +16,7 @@ on:
       - ".github/workflows/android-apk.yml"
 
 permissions:
-  contents: read
+  contents: write
 
 jobs:
   build:
@@ -299,7 +301,12 @@ jobs:
           printf '%s' "$ANDROID_KEYSTORE_BASE64" | base64 --decode > "$KEYSTORE_PATH"
           test -s "$KEYSTORE_PATH"
           echo "ANDROID_KEYSTORE_FILE=$KEYSTORE_PATH" >> "$GITHUB_ENV"
-          echo "ANDROID_VERSION_NAME=mobile-${GITHUB_SHA::7}" >> "$GITHUB_ENV"
+          if [[ "$GITHUB_REF_TYPE" == "tag" ]]; then
+            VERSION_NAME="$GITHUB_REF_NAME"
+          else
+            VERSION_NAME="mobile-${GITHUB_SHA::7}"
+          fi
+          echo "ANDROID_VERSION_NAME=$VERSION_NAME" >> "$GITHUB_ENV"
           echo "ANDROID_VERSION_CODE=$((100000 + GITHUB_RUN_NUMBER))" >> "$GITHUB_ENV"
 
           python3 - <<'PY'
@@ -363,10 +370,29 @@ jobs:
         id: artifact_name
         run: echo "name=Heroic-Packer-${GITHUB_SHA::7}" >> "$GITHUB_OUTPUT"
 
-      - name: Upload signed APK
+      - name: Upload signed APK artifact
         uses: actions/upload-artifact@v7
         with:
           name: ${{ steps.artifact_name.outputs.name }}
           path: android/app/build/outputs/apk/release/app-release.apk
           if-no-files-found: error
           retention-days: 14
+
+      - name: Prepare GitHub Release APK
+        if: startsWith(github.ref, 'refs/tags/')
+        env:
+          RELEASE_TAG: ${{ github.ref_name }}
+        run: |
+          set -euo pipefail
+          mkdir -p dist
+          SAFE_TAG="${RELEASE_TAG//\//-}"
+          cp android/app/build/outputs/apk/release/app-release.apk "dist/Heroic-Packer-${SAFE_TAG}.apk"
+
+      - name: Publish GitHub Release
+        if: startsWith(github.ref, 'refs/tags/')
+        uses: softprops/action-gh-release@v3
+        with:
+          name: Heroic Packer ${{ github.ref_name }}
+          generate_release_notes: true
+          fail_on_unmatched_files: true
+          files: dist/Heroic-Packer-*.apk
