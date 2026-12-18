@@ -5,6 +5,7 @@ import TypedObserver from 'TypedObserver';
 import { Observer, GLOBAL_EVENT } from '../Observer';
 import I18 from '../locale/I18';
 import { blendModeCss } from '../utils/BlendModes';
+import PreviewOptimizer from '../utils/PreviewOptimizer';
 
 interface TextureViewProps {
 	readonly data: PackResultsData;
@@ -33,111 +34,95 @@ class TextureView extends React.Component<TextureViewProps> {
 
 	updateView = () => {
 		const view = this.viewRef.current;
-		if(view) {
-			view.width = this.props.data.buffer.width;
-			view.height = this.props.data.buffer.height;
+		if(!view) return;
 
-			view.style.width = Math.floor(view.width * this.props.scale) + "px";
-			view.style.height = Math.floor(view.height * this.props.scale) + "px";
+		const source = this.props.data.buffer;
+		const preview = PreviewOptimizer.optimize(source);
+		const scaleX = preview.width / source.width;
+		const scaleY = preview.height / source.height;
 
-			const ctx = view.getContext("2d");
-			if(!ctx) {
-				Observer.emit(GLOBAL_EVENT.HIDE_PROCESSING);
-				TypedObserver.showMessage.emit(I18.f('ERROR_NO_CONTEXT'));
+		view.width = preview.width;
+		view.height = preview.height;
+		view.style.width = Math.floor(source.width * this.props.scale) + "px";
+		view.style.height = Math.floor(source.height * this.props.scale) + "px";
 
-				return;
-			}
-
-			ctx.clearRect(0, 0, view.width, view.height);
-
-			if(this.props.selectedImages.length) {
-				ctx.globalAlpha = 0.35;
-			}
-
-			ctx.drawImage(this.props.data.buffer, 0, 0, view.width, view.height, 0, 0, view.width, view.height);
-
-			if(this.props.displayOutline) {
-				for (const item of this.props.data.data) {
-					if(!item.cloned) {
-						this.drawOutline(ctx, item);
-					}
-				}
-			}
-
-			ctx.globalAlpha = 1;
-
-			for (let item of this.props.data.data) {
-				if(this.props.selectedImages.indexOf(item.file) >= 0 || this.props.selectedImages.indexOf(item.originalFile) >= 0) {
-					let frame = item.frame;
-
-					let w = frame.w, h = frame.h;
-					if(item.rotated) {
-						w = frame.h;
-						h = frame.w;
-					}
-
-					ctx.clearRect(frame.x, frame.y, w, h);
-					ctx.drawImage(this.props.data.buffer, frame.x, frame.y, w, h, frame.x, frame.y, w, h);
-
-					if(this.props.displayOutline) this.drawOutline(ctx, item);
-
-					ctx.beginPath();
-
-					if(ctx.setLineDash) ctx.setLineDash([4, 2]);
-					ctx.strokeStyle = "#000";
-					ctx.lineWidth = 1;
-					ctx.rect(frame.x, frame.y, w, h);
-
-					ctx.stroke();
-				}
-			}
-
-			let back = this.backRef.current;
-			back.className = "texture-view " + this.props.textureBack;
+		const ctx = view.getContext("2d");
+		if(!ctx) {
+			Observer.emit(GLOBAL_EVENT.HIDE_PROCESSING);
+			TypedObserver.showMessage.emit(I18.f('ERROR_NO_CONTEXT'));
+			return;
 		}
+
+		ctx.clearRect(0, 0, view.width, view.height);
+		if(this.props.selectedImages.length) ctx.globalAlpha = 0.35;
+		ctx.drawImage(preview, 0, 0);
+
+		if(this.props.displayOutline) {
+			for(const item of this.props.data.data) {
+				if(!item.cloned) this.drawOutline(ctx, item, scaleX, scaleY);
+			}
+		}
+
+		ctx.globalAlpha = 1;
+		for(const item of this.props.data.data) {
+			if(this.props.selectedImages.indexOf(item.file) < 0 && this.props.selectedImages.indexOf(item.originalFile) < 0) continue;
+
+			const frame = item.frame;
+			const width = (item.rotated ? frame.h : frame.w) * scaleX;
+			const height = (item.rotated ? frame.w : frame.h) * scaleY;
+			const x = frame.x * scaleX;
+			const y = frame.y * scaleY;
+
+			ctx.clearRect(x, y, width, height);
+			ctx.drawImage(preview, x, y, width, height, x, y, width, height);
+			if(this.props.displayOutline) this.drawOutline(ctx, item, scaleX, scaleY);
+
+			ctx.beginPath();
+			if(ctx.setLineDash) ctx.setLineDash([4, 2]);
+			ctx.strokeStyle = "#000";
+			ctx.lineWidth = 1;
+			ctx.rect(x, y, width, height);
+			ctx.stroke();
+		}
+
+		const back = this.backRef.current;
+		if(back) back.className = "texture-view " + this.props.textureBack;
 	}
 
-	drawOutline(ctx: CanvasRenderingContext2D, item: Rect) {
-		let frame = item.frame;
-		let w = frame.w, h = frame.h;
-		if(item.rotated) {
-			w = frame.h;
-			h = frame.w;
-		}
+	drawOutline(ctx: CanvasRenderingContext2D, item: Rect, scaleX: number, scaleY: number) {
+		const frame = item.frame;
+		const width = (item.rotated ? frame.h : frame.w) * scaleX;
+		const height = (item.rotated ? frame.w : frame.h) * scaleY;
+		const x = frame.x * scaleX;
+		const y = frame.y * scaleY;
 
 		ctx.strokeStyle = "#00F";
 		ctx.fillStyle = "rgba(0,0,255,0.25)";
 		ctx.lineWidth = 1;
-
 		ctx.beginPath();
-		ctx.fillRect(frame.x, frame.y, w, h);
-		ctx.rect(frame.x, frame.y, w, h);
-		ctx.moveTo(frame.x, frame.y);
-		ctx.lineTo(frame.x + w, frame.y + h);
+		ctx.fillRect(x, y, width, height);
+		ctx.rect(x, y, width, height);
+		ctx.moveTo(x, y);
+		ctx.lineTo(x + width, y + height);
 		ctx.stroke();
 	}
 
 	onViewClick = (e: React.MouseEvent<HTMLCanvasElement>) => {
 		let selectedItem = null;
+		const canvas = this.viewRef.current;
+		const rect = canvas.getBoundingClientRect();
+		const x = (e.clientX - rect.left) / this.props.scale;
+		const y = (e.clientY - rect.top) / this.props.scale;
 
-		let canvas = this.viewRef.current;
-		let rect = canvas.getBoundingClientRect();
-		let x = (e.clientX - rect.left) / this.props.scale;
-		let y = (e.clientY - rect.top) / this.props.scale;
-
-		for (let item of this.props.data.data) {
-			let w = item.frame.w;
-			let h = item.frame.h;
+		for(const item of this.props.data.data) {
+			let width = item.frame.w;
+			let height = item.frame.h;
 			if(item.rotated) {
-				w = item.frame.h;
-				h = item.frame.w;
+				width = item.frame.h;
+				height = item.frame.w;
 			}
 
-			if(x >= item.frame.x &&
-				x < item.frame.x + w &&
-				y >= item.frame.y &&
-				y < item.frame.y + h
-			) {
+			if(x >= item.frame.x && x < item.frame.x + width && y >= item.frame.y && y < item.frame.y + height) {
 				selectedItem = item;
 				break;
 			}
@@ -150,7 +135,6 @@ class TextureView extends React.Component<TextureViewProps> {
 				ctrlKey: e.ctrlKey || e.shiftKey,
 				shiftKey: false
 			});
-
 			this.selectCloned(selectedItem);
 		}
 
@@ -160,7 +144,7 @@ class TextureView extends React.Component<TextureViewProps> {
 	}
 
 	selectCloned = (selectedItem: Rect) => {
-		for (let item of this.props.data.data) {
+		for(const item of this.props.data.data) {
 			if(item.cloned && item.file === selectedItem.file) {
 				TypedObserver.imageSelected.emit({
 					isFolder: false,

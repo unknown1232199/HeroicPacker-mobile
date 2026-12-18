@@ -252,11 +252,20 @@ class SheetSplitter extends React.Component<Props, State> {
 	}
 
 	selectTexture = (e: React.ChangeEvent<HTMLInputElement>) => {
-		if(e.target.files.length) {
-			Observer.emit(GLOBAL_EVENT.SHOW_PROCESSING);
+		const files = Array.from(e.target.files ?? []);
+		e.target.value = "";
 
-			const loader = new LocalImagesLoader(false);
-			loader.load(e.target.files, null, data => {
+		const supported = files.filter(file => /\.(png|jpe?g)$/i.test(file.name)
+			|| file.type === "image/png" || file.type === "image/jpeg");
+		if(!supported.length) {
+			if(files.length) TypedObserver.showMessage.emit("Select a PNG or JPG texture image.");
+			return;
+		}
+
+		Observer.emit(GLOBAL_EVENT.SHOW_PROCESSING);
+
+		const loader = new LocalImagesLoader(false);
+		loader.load(supported, null, data => {
 				const keys = Object.keys(data);
 
 				if(keys.length === 0) {
@@ -273,8 +282,7 @@ class SheetSplitter extends React.Component<Props, State> {
 				this.updateView();
 
 				Observer.emit(GLOBAL_EVENT.HIDE_PROCESSING);
-			});
-		}
+		});
 	}
 
 	updateTexture = () => {
@@ -677,7 +685,7 @@ class SheetSplitter extends React.Component<Props, State> {
 									<td>
 										<div className="btn back-800 border-color-gray color-white file-upload">
 											{I18.f("SELECT_TEXTURE")}
-											<input type="file" ref={this.selectTextureInputRef} accept="image/png,image/jpg,image/jpeg,image/gif" onChange={this.selectTexture} />
+											<input type="file" ref={this.selectTextureInputRef} accept=".png,.jpg,.jpeg,image/png,image/jpeg" onChange={this.selectTexture} />
 										</div>
 									</td>
 									<td>
