@@ -35,6 +35,8 @@ interface State {
 	mobileTab: MobileTab;
 	messageBox: React.ReactNode;
 	processing: boolean;
+	processingMessage: string;
+	processingProgress: number | null;
 	editCustomExporter: boolean;
 	sheetSplitter: boolean;
 	bulkOptimizer: boolean;
@@ -53,6 +55,8 @@ class MainLayout extends React.Component<Props, State> {
 			mobileTab: "images",
 			messageBox: null,
 			processing: false,
+			processingMessage: "",
+			processingProgress: null,
 			editCustomExporter: false,
 			sheetSplitter: false,
 			bulkOptimizer: false,
@@ -68,6 +72,7 @@ class MainLayout extends React.Component<Props, State> {
 		TypedObserver.showMessage.on(this.showMessage, this);
 		TypedObserver.flaImportRequested.on(this.showFlaImport, this);
 		Observer.on(GLOBAL_EVENT.SHOW_PROCESSING, this.showProcessing, this);
+		Observer.on(GLOBAL_EVENT.UPDATE_PROCESSING, this.updateProcessing, this);
 		Observer.on(GLOBAL_EVENT.HIDE_PROCESSING, this.hideProcessing, this);
 		Observer.on(GLOBAL_EVENT.SHOW_EDIT_CUSTOM_EXPORTER, this.showEditCustomExporter, this);
 		Observer.on(GLOBAL_EVENT.HIDE_EDIT_CUSTOM_EXPORTER, this.hideEditCustomExporter, this);
@@ -87,6 +92,7 @@ class MainLayout extends React.Component<Props, State> {
 		TypedObserver.showMessage.off(this.showMessage, this);
 		TypedObserver.flaImportRequested.off(this.showFlaImport, this);
 		Observer.off(GLOBAL_EVENT.SHOW_PROCESSING, this.showProcessing, this);
+		Observer.off(GLOBAL_EVENT.UPDATE_PROCESSING, this.updateProcessing, this);
 		Observer.off(GLOBAL_EVENT.HIDE_PROCESSING, this.hideProcessing, this);
 		Observer.off(GLOBAL_EVENT.SHOW_EDIT_CUSTOM_EXPORTER, this.showEditCustomExporter, this);
 		Observer.off(GLOBAL_EVENT.HIDE_EDIT_CUSTOM_EXPORTER, this.hideEditCustomExporter, this);
@@ -122,11 +128,15 @@ class MainLayout extends React.Component<Props, State> {
 	}
 
 	showProcessing = () => {
-		this.setState({processing: true});
+		this.setState({processing: true, processingMessage: I18.f("PLEASE_WAIT"), processingProgress: null});
+	}
+
+	updateProcessing = (data: { message: string; progress: number }) => {
+		this.setState({processingMessage: data.message, processingProgress: Math.max(0, Math.min(100, data.progress))});
 	}
 
 	hideProcessing = () => {
-		this.setState({processing: false});
+		this.setState({processing: false, processingProgress: null});
 	}
 
 	showEditCustomExporter = () => {
@@ -197,7 +207,7 @@ class MainLayout extends React.Component<Props, State> {
 					{this.state.sheetCompare ? (<SheetCompare/>) : null}
 					{this.state.noteSkinCheck ? (<NoteSkinChecker/>) : null}
 					{this.state.spritemapMerge ? (<SpritemapMerger/>) : null}
-					{this.state.processing ? (<ProcessingOverlay/>) : null}
+					{this.state.processing ? (<ProcessingOverlay message={this.state.processingMessage} progress={this.state.processingProgress}/>) : null}
 					{this.state.flaImport ? (<FlaImportDialog request={this.state.flaImport} onClose={this.closeFlaImport}/>) : null}
 					{this.state.messageBox}
 				</div>

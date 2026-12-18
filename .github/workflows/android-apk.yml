@@ -83,7 +83,7 @@ jobs:
           }
 
           class Downloader {
-            static async run(files: FileData[], fileName: string) {
+            static async run(files: FileData[], fileName: string, onProgress?: (message: string, progress: number) => void) {
               const zip = new JSZip();
               const now = new Date();
               const date = new Date(now.getTime() - now.getTimezoneOffset() * 60000);
@@ -95,17 +95,22 @@ jobs:
               if (fileName.split('.').pop() !== 'zip') fileName += '.zip';
 
               try {
+                onProgress?.('Compressing ZIP archive...', 76);
                 const content = await zip.generateAsync({
                   type: 'blob',
                   compression: 'STORE'
+                }, metadata => {
+                  onProgress?.(`Compressing ZIP archive... ${Math.round(metadata.percent)}%`, 76 + metadata.percent * 0.20);
                 });
 
                 if (Capacitor.isNativePlatform()) {
+                  onProgress?.('Saving to Downloads/heroic...', 98);
                   await NativeDownloads.save({
                     fileName,
                     data: await blobToBase64(content)
                   });
                 } else {
+                  onProgress?.('Starting download...', 98);
                   FileSaver.saveAs(content, fileName);
                 }
               }

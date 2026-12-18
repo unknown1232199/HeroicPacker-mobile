@@ -44,6 +44,7 @@ class SheetSplitter extends React.Component<Props, State> {
 	private readonly updateFileNameRef: React.RefObject<HTMLInputElement> = React.createRef();
 	private readonly dataFormatRef: React.RefObject<HTMLSelectElement> = React.createRef();
 	private readonly selectTextureInputRef: React.RefObject<HTMLInputElement> = React.createRef();
+	private readonly selectDataInputRef: React.RefObject<HTMLInputElement> = React.createRef();
 	private readonly dataFileNameRef: React.RefObject<HTMLInputElement> = React.createRef();
 	private readonly fileNameRef: React.RefObject<HTMLInputElement> = React.createRef();
 	private readonly viewRef: React.RefObject<HTMLCanvasElement> = React.createRef();
@@ -165,11 +166,14 @@ class SheetSplitter extends React.Component<Props, State> {
 		ImagesList.i.loadImagesComplete(images);
 	}
 
-	doExport = () => {
+	doExport = async () => {
 		Observer.emit(GLOBAL_EVENT.SHOW_PROCESSING);
+		const updateProgress = (message: string, progress: number) => {
+			Observer.emit(GLOBAL_EVENT.UPDATE_PROCESSING, { message, progress });
+		};
 
+		try {
 		if(!this.frames || !this.frames.length) {
-			Observer.emit(GLOBAL_EVENT.HIDE_PROCESSING);
 			TypedObserver.showMessage.emit(I18.f('SPLITTER_ERROR_NO_FRAMES'));
 
 			return;
@@ -177,7 +181,6 @@ class SheetSplitter extends React.Component<Props, State> {
 
 		const ctx = this.buffer.getContext('2d');
 		if(!ctx) {
-			Observer.emit(GLOBAL_EVENT.HIDE_PROCESSING);
 			TypedObserver.showMessage.emit(I18.f('ERROR_NO_CONTEXT'));
 
 			return;
@@ -191,7 +194,8 @@ class SheetSplitter extends React.Component<Props, State> {
 		if(splitter.groupFramesByAnimation)
 			setMaxSizesForSourceSize(this.frames);
 
-		for(let item of this.frames) {
+		for(let index = 0; index < this.frames.length; index++) {
+			const item = this.frames[index];
 			const trimmed = item.trimmed ? disableUntrim : false;
 
 			const ssw = item.sourceSize.mw ?? item.frame.w;
@@ -244,11 +248,22 @@ class SheetSplitter extends React.Component<Props, State> {
 				content: base64,
 				base64: !!base64
 			});
+
+			updateProgress(`Processing image ${index + 1} of ${this.frames.length}`, ((index + 1) / this.frames.length) * 75);
+			await new Promise<void>(resolve => requestAnimationFrame(() => resolve()));
 		}
 
-		Downloader.run(files, this.fileName + '.zip');
-
-		Observer.emit(GLOBAL_EVENT.HIDE_PROCESSING);
+		updateProgress("Preparing ZIP archive...", 76);
+		await Downloader.run(files, this.fileName + '.zip', (message: string, progress: number) => {
+			updateProgress(message, progress);
+		});
+		updateProgress("Export complete", 100);
+		} catch(error) {
+			console.error("Texture export failed", error);
+			TypedObserver.showMessage.emit(error instanceof Error ? error.message : "Texture export failed.");
+		} finally {
+			Observer.emit(GLOBAL_EVENT.HIDE_PROCESSING);
+		}
 	}
 
 	selectTexture = (e: React.ChangeEvent<HTMLInputElement>) => {
@@ -685,7 +700,7 @@ class SheetSplitter extends React.Component<Props, State> {
 									<td>
 										<div className="btn back-800 border-color-gray color-white file-upload">
 											{I18.f("SELECT_TEXTURE")}
-											<input type="file" ref={this.selectTextureInputRef} accept=".png,.jpg,.jpeg,image/png,image/jpeg" onChange={this.selectTexture} />
+											<input type="file" ref={this.selectTextureInputRef} accept="image/*" onChange={this.selectTexture} />
 										</div>
 									</td>
 									<td>
@@ -694,7 +709,7 @@ class SheetSplitter extends React.Component<Props, State> {
 									<td>
 										<div className="btn back-800 border-color-gray color-white file-upload">
 											{I18.f("SELECT_DATA_FILE")}
-											<input type="file" ref={this.selectTextureInputRef} multiple onChange={this.selectDataFile} />
+											<input type="file" ref={this.selectDataInputRef} multiple onChange={this.selectDataFile} />
 										</div>
 									</td>
 									<td>
