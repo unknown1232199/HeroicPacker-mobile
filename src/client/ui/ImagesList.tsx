@@ -11,7 +11,6 @@ import {fixManualOffsets, getDummyRect, setMaxSizesForSourceSize, smartSortImage
 import type { RenameEvent, SelectedEvent } from 'types';
 import TypedObserver from 'TypedObserver';
 import CustomImage from '../data/CustomImage';
-import type { ButtonData } from './MessageBox';
 import type { LoadedImages } from 'api/types';
 import APP from 'client/APP';
 import { animationKey } from 'api/utils/Character';
@@ -258,14 +257,8 @@ class ImagesList extends React.Component<Props, State> {
 	}
 
 	clear = () => {
-		const keys = Object.keys(this.state.images);
-		if(keys.length > 0) {
-			const buttons:ButtonData[] = [
-				{name: "yes", caption: I18.f("YES"), callback: this.doClear},
-				{name: "no", caption: I18.f("NO")}
-			];
-
-			TypedObserver.showMessage.emit(I18.f("CLEAR_WARNING"), buttons);
+		if(Object.keys(this.state.images).length > 0) {
+			this.doClear();
 		}
 	}
 
