@@ -700,7 +700,7 @@ class SheetSplitter extends React.Component<Props, State> {
 									<td>
 										<div className="btn back-800 border-color-gray color-white file-upload">
 											{I18.f("SELECT_TEXTURE")}
-											<input type="file" ref={this.selectTextureInputRef} accept="image/*" onChange={this.selectTexture} />
+											<input type="file" ref={this.selectTextureInputRef} onChange={this.selectTexture} />
 										</div>
 									</td>
 									<td>
