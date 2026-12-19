@@ -29,6 +29,10 @@ const MOBILE_TABS: ReadonlyArray<Readonly<{ id: MobileTab, label: string }>> = [
 	{ id: "options", label: "MOBILE_TAB_OPTIONS" }
 ];
 
+declare const __HEROIC_MOBILE_DEV_BUILD__: boolean;
+declare const __HEROIC_BUILD_VERSION__: string;
+declare const __HEROIC_BUILD_COMMIT__: string;
+
 interface Props {}
 
 interface State {
@@ -44,10 +48,43 @@ interface State {
 	noteSkinCheck: boolean;
 	spritemapMerge: boolean;
 	browserBlocker: boolean;
+	devBuildBadgeVisible: boolean;
 	flaImport: FlaImportRequest | null;
 }
 
 class MainLayout extends React.Component<Props, State> {
+	private devBuildIdleTimer: number | null = null;
+
+	private readonly handleDevBuildActivity = () => {
+		this.resetDevBuildBadgeTimer();
+	}
+
+	private readonly handleDevBuildVisibility = () => {
+		if(document.visibilityState === "visible") {
+			this.resetDevBuildBadgeTimer();
+			return;
+		}
+
+		if(this.devBuildIdleTimer !== null) {
+			window.clearTimeout(this.devBuildIdleTimer);
+			this.devBuildIdleTimer = null;
+		}
+		this.setState({devBuildBadgeVisible: false});
+	}
+
+	private resetDevBuildBadgeTimer = () => {
+		if(!__HEROIC_MOBILE_DEV_BUILD__) return;
+
+		if(this.devBuildIdleTimer !== null) window.clearTimeout(this.devBuildIdleTimer);
+		this.devBuildIdleTimer = null;
+		this.setState({devBuildBadgeVisible: false});
+
+		if(document.visibilityState !== "visible") return;
+		this.devBuildIdleTimer = window.setTimeout(() => {
+			this.devBuildIdleTimer = null;
+			this.setState({devBuildBadgeVisible: true});
+		}, 5 * 60 * 1000);
+	}
 	constructor(props:Props) {
 		super(props);
 
@@ -64,6 +101,7 @@ class MainLayout extends React.Component<Props, State> {
 			noteSkinCheck: false,
 			spritemapMerge: false,
 			browserBlocker: !OldBrowserBlocker.isSupported(),
+			devBuildBadgeVisible: false,
 			flaImport: null
 		};
 	}
@@ -86,6 +124,16 @@ class MainLayout extends React.Component<Props, State> {
 		Observer.on(GLOBAL_EVENT.HIDE_NOTE_SKIN_CHECK, this.hideNoteSkinCheck, this);
 		Observer.on(GLOBAL_EVENT.SHOW_SPRITEMAP_MERGE, this.showSpritemapMerge, this);
 		Observer.on(GLOBAL_EVENT.HIDE_SPRITEMAP_MERGE, this.hideSpritemapMerge, this);
+
+		if(__HEROIC_MOBILE_DEV_BUILD__) {
+			window.addEventListener("pointerdown", this.handleDevBuildActivity, {passive: true});
+			window.addEventListener("touchstart", this.handleDevBuildActivity, {passive: true});
+			window.addEventListener("keydown", this.handleDevBuildActivity);
+			window.addEventListener("wheel", this.handleDevBuildActivity, {passive: true});
+			window.addEventListener("scroll", this.handleDevBuildActivity, {passive: true});
+			document.addEventListener("visibilitychange", this.handleDevBuildVisibility);
+			this.resetDevBuildBadgeTimer();
+		}
 	}
 
 	override componentWillUnmount = () => {
@@ -106,6 +154,15 @@ class MainLayout extends React.Component<Props, State> {
 		Observer.off(GLOBAL_EVENT.HIDE_NOTE_SKIN_CHECK, this.hideNoteSkinCheck, this);
 		Observer.off(GLOBAL_EVENT.SHOW_SPRITEMAP_MERGE, this.showSpritemapMerge, this);
 		Observer.off(GLOBAL_EVENT.HIDE_SPRITEMAP_MERGE, this.hideSpritemapMerge, this);
+
+		window.removeEventListener("pointerdown", this.handleDevBuildActivity);
+		window.removeEventListener("touchstart", this.handleDevBuildActivity);
+		window.removeEventListener("keydown", this.handleDevBuildActivity);
+		window.removeEventListener("wheel", this.handleDevBuildActivity);
+		window.removeEventListener("scroll", this.handleDevBuildActivity);
+		document.removeEventListener("visibilitychange", this.handleDevBuildVisibility);
+		if(this.devBuildIdleTimer !== null) window.clearTimeout(this.devBuildIdleTimer);
+		this.devBuildIdleTimer = null;
 	}
 
 	showMessage = (content: string, buttons?: ButtonData[]) => {
@@ -195,6 +252,10 @@ class MainLayout extends React.Component<Props, State> {
 		return (
 			<div className="main-wrapper">
 				<MainHeader/>
+
+				{__HEROIC_MOBILE_DEV_BUILD__ && this.state.devBuildBadgeVisible ? (
+					<div className="dev-build-badge">{`[${__HEROIC_BUILD_VERSION__}:${__HEROIC_BUILD_COMMIT__}]`}</div>
+				) : null}
 
 				<div className={"main-layout border-color-gray mobile-" + this.state.mobileTab}>
 					<ImagesList/>

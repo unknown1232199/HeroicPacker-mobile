@@ -44,6 +44,9 @@ export default (_env, argv) => {
 		plugins: [
 			new webpack.DefinePlugin({
 				'process.env.NODE_ENV': JSON.stringify(production ? 'production' : 'development'),
+				'__HEROIC_MOBILE_DEV_BUILD__': JSON.stringify(process.env.HEROIC_MOBILE_DEV_BUILD === '1'),
+				'__HEROIC_BUILD_VERSION__': JSON.stringify(process.env.HEROIC_BUILD_VERSION || ''),
+				'__HEROIC_BUILD_COMMIT__': JSON.stringify(process.env.HEROIC_BUILD_COMMIT || ''),
 				PROFILER: JSON.stringify(!production),
 				DEBUG: JSON.stringify(!production)
 			}),

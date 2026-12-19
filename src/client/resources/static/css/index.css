@@ -2037,3 +2037,25 @@ body {
 		padding: 10px 8px;
 	}
 }
+
+.dev-build-badge {
+	position: fixed;
+	top: calc(8px + env(safe-area-inset-top));
+	right: calc(8px + env(safe-area-inset-right));
+	z-index: 60;
+	max-width: calc(100vw - 24px);
+	padding: 5px 9px;
+	overflow: hidden;
+	border: 1px solid rgba(255,255,255,0.14);
+	border-radius: 999px;
+	background: rgba(20,24,32,0.68);
+	color: rgba(255,255,255,0.82);
+	font: 10px/1.2 monospace;
+	letter-spacing: 0.02em;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+	backdrop-filter: blur(8px);
+	-webkit-backdrop-filter: blur(8px);
+	pointer-events: none;
+	user-select: none;
+}

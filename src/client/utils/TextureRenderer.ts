@@ -3,6 +3,7 @@ import TypedObserver from "TypedObserver";
 import type { PackOptions, Rect } from "api/types";
 import I18 from "../locale/I18";
 import { getSheetSize } from "api/utils/Frames";
+import PreviewOptimizer from "./PreviewOptimizer";
 
 class TextureRenderer {
 	readonly buffer: HTMLCanvasElement;
@@ -35,6 +36,7 @@ class TextureRenderer {
 
 		this.width = width;
 		this.height = height;
+		PreviewOptimizer.invalidate(this.buffer);
 		this.buffer.width = width;
 		this.buffer.height = height;
 

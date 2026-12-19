@@ -140,7 +140,12 @@ jobs:
           NODE
 
       - name: Build web app
-        run: npm run build
+        run: |
+          APP_VERSION="$(node -p "require('./package.json').version")"
+          HEROIC_MOBILE_DEV_BUILD=1 \
+          HEROIC_BUILD_VERSION="$APP_VERSION" \
+          HEROIC_BUILD_COMMIT="${GITHUB_SHA::7}" \
+          npm run build
 
       - name: Generate Android project
         run: npx cap add android

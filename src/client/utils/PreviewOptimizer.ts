@@ -8,6 +8,15 @@ const previews = new WeakMap<HTMLCanvasElement, {
 }>();
 
 class PreviewOptimizer {
+	static invalidate(source: HTMLCanvasElement): void {
+		const cached = previews.get(source);
+		if(!cached) return;
+
+		cached.preview.width = 0;
+		cached.preview.height = 0;
+		previews.delete(source);
+	}
+
 	static optimize(source: HTMLCanvasElement): HTMLCanvasElement {
 		const cached = previews.get(source);
 		if(cached && cached.width === source.width && cached.height === source.height) return cached.preview;
