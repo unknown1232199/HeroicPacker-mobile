@@ -281,24 +281,29 @@ jobs:
 
       - name: Apply Heroic Packer launcher icon
         run: |
+          set -euo pipefail
           sudo apt-get update
           sudo apt-get install -y imagemagick
 
           ICON="src/client/resources/static/images/logoBig.png"
           RES="android/app/src/main/res"
 
-          # Legacy launcher icons for older Android versions.
+          # Keep the artwork and remove only the connected outer white canvas.
+          mkdir -p "$RES/drawable-nodpi" "$RES/mipmap-anydpi-v26"
+          convert "$ICON" -fuzz 12% -fill none -draw "matte 0,0 floodfill" /tmp/heroic-transparent.png
+
+          # Legacy launcher icons use the same artwork over a solid fallback background.
           for spec in "mdpi:48" "hdpi:72" "xhdpi:96" "xxhdpi:144" "xxxhdpi:192"; do
             density="${spec%%:*}"
             size="${spec##*:}"
             mkdir -p "$RES/mipmap-$density"
-            convert "$ICON" -resize "${size}x${size}" -gravity center -background '#151923' -extent "${size}x${size}" "$RES/mipmap-$density/ic_launcher.png"
+            convert /tmp/heroic-transparent.png -resize "${size}x${size}" -gravity center -background '#151923' -extent "${size}x${size}" "$RES/mipmap-$density/ic_launcher.png"
             cp "$RES/mipmap-$density/ic_launcher.png" "$RES/mipmap-$density/ic_launcher_round.png"
           done
 
-          # Adaptive icon foreground stays inside Android's safe area.
-          mkdir -p "$RES/drawable-nodpi" "$RES/mipmap-anydpi-v26"
-          convert "$ICON" -resize 300x300 -gravity center -background none -extent 432x432 "$RES/drawable-nodpi/ic_launcher_foreground.png"
+          # Keep a 500x500 transparent source canvas; the artwork stays inside the adaptive safe area.
+          convert /tmp/heroic-transparent.png -resize 300x300 -gravity center -background none -extent 500x500 "$RES/drawable-nodpi/ic_launcher_foreground.png"
+
           mkdir -p "$RES/values"
           cat > "$RES/values/heroic_launcher.xml" <<'EOF'
           <resources>
@@ -317,18 +322,16 @@ jobs:
         run: |
           set -euo pipefail
           RES="android/app/src/main/res"
-          mkdir -p "$RES/drawable"
-          cat > "$RES/drawable/ic_launcher_monochrome.xml" <<'EOF'
-          <vector xmlns:android="http://schemas.android.com/apk/res/android"
-              android:width="108dp"
-              android:height="108dp"
-              android:viewportWidth="108"
-              android:viewportHeight="108">
-              <path
-                  android:fillColor="#FFFFFFFF"
-                  android:pathData="M54,12 L91,32 L91,76 L54,96 L17,76 L17,32 Z M54,23 L29,36 L54,49 L79,36 Z M24,45 L49,58 L49,82 L24,69 Z M59,58 L84,45 L84,69 L59,82 Z"/>
-          </vector>
-          EOF
+          SOURCE="$RES/drawable-nodpi/ic_launcher_foreground.png"
+          ALPHA="/tmp/heroic-monochrome-alpha.png"
+          LUMA="/tmp/heroic-monochrome-luma.png"
+          MASK="/tmp/heroic-monochrome-mask.png"
+
+          # Turn dark outlines into the strongest mask and lighter fills into softer detail.
+          convert "$SOURCE" -alpha extract "$ALPHA"
+          convert "$SOURCE" -alpha off -colorspace gray -negate -level 0%,65% "$LUMA"
+          convert "$LUMA" "$ALPHA" -compose Multiply -composite "$MASK"
+          convert -size 500x500 xc:white "$MASK" -compose CopyOpacity -composite "$RES/drawable-nodpi/ic_launcher_monochrome.png"
 
           ICON_XML="$RES/mipmap-anydpi-v26/ic_launcher.xml"
           if [ ! -f "$ICON_XML" ]; then
@@ -344,7 +347,8 @@ jobs:
             echo "::error::Could not add monochrome icon layer."
             exit 1
           fi
-          echo "Android themed monochrome launcher icon configured."
+          test -s "$RES/drawable-nodpi/ic_launcher_monochrome.png"
+          echo "500x500 Android themed monochrome icon generated from Heroic Packer artwork."
 
       - name: Sync native Android project
         run: npx cap sync android
