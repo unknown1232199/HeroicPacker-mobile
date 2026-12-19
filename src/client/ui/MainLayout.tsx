@@ -185,7 +185,7 @@ class MainLayout extends React.Component<Props, State> {
 	}
 
 	showProcessing = () => {
-		this.setState({processing: true, processingMessage: I18.f("PLEASE_WAIT"), processingProgress: null});
+		this.setState({processing: true, processingMessage: "Processing...", processingProgress: null});
 	}
 
 	updateProcessing = (data: { message: string; progress: number }) => {

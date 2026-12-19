@@ -17,6 +17,7 @@ import CustomImage from '../data/CustomImage';
 import { formatBytes, setMaxSizesForSourceSize } from 'api/utils/common';
 import { extractFrames } from '../utils/FrameExtractor';
 import { getAnimationInfo, isAnimationJson, parseAnimationJson } from 'api/utils/AnimateAtlas';
+import PreviewOptimizer from "../utils/PreviewOptimizer";
 import type { AnimationFile } from 'api/FunkinPackerApi';
 
 const splitterMaster = new SplitterMaster();
@@ -63,6 +64,8 @@ class SheetSplitter extends React.Component<Props, State> {
 	private animation: AnimationFile | null;
 	private animationSprites: ReadonlyMap<string, number> | null;
 	private readonly buffer: HTMLCanvasElement;
+	private previewScaleX = 1;
+	private previewScaleY = 1;
 
 	constructor(props: Props) {
 		super(props);
@@ -304,13 +307,10 @@ class SheetSplitter extends React.Component<Props, State> {
 		const canvas = this.viewRef.current;
 
 		if(this.texture) {
-			canvas.width = this.texture.width;
-			canvas.height = this.texture.height;
+			const preview = PreviewOptimizer.drawPreview(this.texture.image, canvas, this.texture.width, this.texture.height);
+			this.previewScaleX = preview.scaleX;
+			this.previewScaleY = preview.scaleY;
 			canvas.style.display = '';
-
-			const ctx = canvas.getContext('2d');
-			ctx.clearRect(0, 0, canvas.width, canvas.height);
-			ctx.drawImage(this.texture.image, 0, 0);
 
 			canvas.className = this.state.textureBack;
 			this.updateTextureScale();
@@ -321,7 +321,8 @@ class SheetSplitter extends React.Component<Props, State> {
 	}
 
 	selectDataFile = async (e: React.ChangeEvent<HTMLInputElement>) => {
-		const files = Array.from(e.target.files);
+		const files = Array.from(e.target.files ?? []);
+		e.target.value = "";
 
 		for(const item of files) {
 			if(await this.loadAnimationFile(item)) continue;
@@ -453,10 +454,14 @@ class SheetSplitter extends React.Component<Props, State> {
 					ctx.lineWidth = 1;
 
 					ctx.beginPath();
-					ctx.fillRect(frame.x, frame.y, w, h);
-					ctx.rect(frame.x, frame.y, w, h);
-					ctx.moveTo(frame.x, frame.y);
-					ctx.lineTo(frame.x + w, frame.y + h);
+					const x = frame.x * this.previewScaleX;
+					const y = frame.y * this.previewScaleY;
+					const previewWidth = w * this.previewScaleX;
+					const previewHeight = h * this.previewScaleY;
+					ctx.fillRect(x, y, previewWidth, previewHeight);
+					ctx.rect(x, y, previewWidth, previewHeight);
+					ctx.moveTo(x, y);
+					ctx.lineTo(x + previewWidth, y + previewHeight);
 					ctx.stroke();
 
 					totalFrames++;
@@ -470,8 +475,10 @@ class SheetSplitter extends React.Component<Props, State> {
 					splitterMessage.push(msg);
 				};
 				const si = APP.i.packOptions.statsSI;
-				const ramUsage = canvas.width * canvas.height * 4;
-				addMessage(<><span>Ram Usage: {formatBytes(ramUsage, 3, si)}</span></>);
+				const ramUsage = this.texture.width * this.texture.height * 4;
+				const previewUsage = canvas.width * canvas.height * 4;
+				addMessage(<><span>Source texture estimate: {formatBytes(ramUsage, 3, si)}</span></>);
+				addMessage(<><span>Optimized preview: {canvas.width} × {canvas.height} ({formatBytes(previewUsage, 3, si)})</span></>);
 				addMessage(<><span>Total Frames: {totalFrames}</span></>);
 				if(manualOffsets > 0) {
 					addMessage(<><span style={{color: "rgb("+MANUAL_OFFSETS_COLOR+")"}}>Manual offsets detected, for {manualOffsets} frames.</span></>);
@@ -645,10 +652,9 @@ class SheetSplitter extends React.Component<Props, State> {
 
 	updateTextureScale = (val=this.state.scale) => {
 		if(this.texture) {
-			const w = Math.floor(this.texture.width * val);
-			const h = Math.floor(this.texture.height * val);
-
 			const canvas = this.viewRef.current;
+			const w = Math.floor(canvas.width * val);
+			const h = Math.floor(canvas.height * val);
 			canvas.style.width = w + 'px';
 			canvas.style.height = h + 'px';
 		}

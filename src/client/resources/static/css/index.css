@@ -637,10 +637,6 @@ body {
 	z-index: 30;
 	box-sizing: border-box;
 	background-color: rgba(0,0,0,0.72);
-	background-image: url("../images/processing.gif");
-	background-repeat: no-repeat;
-	background-position: center calc(50% - 118px);
-	background-size: 60px 60px;
 	display: flex;
 	flex-direction: column;
 	align-items: center;
@@ -664,6 +660,12 @@ body {
 	height: 112px;
 	max-width: 35vw;
 	max-height: 35vw;
+	object-fit: contain;
+}
+
+.processing-spinner {
+	width: 60px;
+	height: 60px;
 	object-fit: contain;
 }
 
@@ -1843,12 +1845,9 @@ body {
 		max-height: 50vh;
 	}
 
-	.processing-overlay {
-		background-position: center 40%;
-	}
-
 	.processing-content {
-		margin-top: 30vh;
+		margin-top: 0;
+		gap: 12px;
 	}
 
 	.edit-custom-exporter-data {

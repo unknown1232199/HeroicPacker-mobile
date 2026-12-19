@@ -30,7 +30,7 @@ class ProcessingOverlay extends React.Component<Props> {
 			<div ref={this.overlayRef} className="processing-overlay color-white">
 				<div className="processing-content">
 					<img className="processing-logo" src="static/images/logoBig.png" alt="Heroic Packer" />
-					<div>{message}</div>
+					<img className="processing-spinner" src="static/images/processing.gif" alt="" />
 				</div>
 				<div className="processing-footer">
 					<div className="processing-status">
