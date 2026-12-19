@@ -1,7 +1,4 @@
 import type { Language } from './languages';
-import * as english from './languages/en.json';
-
-const FALLBACK: Readonly<Record<string, string>> = english;
 
 interface I18Config {
 	currentLanguage: Language;
@@ -11,71 +8,53 @@ interface I18Config {
 
 class I18 {
 	private static config: I18Config = {
-		currentLanguage: {
-			lang: "null",
-			name: "None",
-			mapping: {}
-		},
+		currentLanguage: { lang: "null", name: "None" },
 		supportedLanguages: ["en"],
 		strings: {},
 	};
 
-	static get currentLanguage(): Language {
-		return this.config.currentLanguage;
+	static get currentLanguage(): Language { return this.config.currentLanguage; }
+	static set currentLanguage(val: Language) { this.config.currentLanguage = val; }
+	static get supportedLanguages(): string[] { return this.config.supportedLanguages; }
+	static set supportedLanguages(val: string[]) { this.config.supportedLanguages = val; }
+	static get strings(): Record<string, string> { return this.config.strings; }
+	static set strings(val: Record<string, string>) { this.config.strings = val; }
+
+	static async load(callback: () => void) {
+		const loadFile = async (language: string): Promise<Record<string, string>> => {
+			const response = await fetch(`locales/${language}.json`, { cache: "no-cache" });
+			if (!response.ok) throw new Error(`Could not load locale ${language}: ${response.status}`);
+			return await response.json() as Record<string, string>;
+		};
+		try {
+			const english = await loadFile("en");
+			const selected = this.currentLanguage.lang === "en" ? english : await loadFile(this.currentLanguage.lang);
+			this.setup({ ...english, ...selected });
+		} catch (error) {
+			console.warn("Could not load selected locale; using English.", error);
+			try { this.setup(await loadFile("en")); }
+			catch (fallbackError) { console.error("Could not load English locale.", fallbackError); this.setup({}); }
+		}
+		callback?.();
 	}
 
-	static set currentLanguage(val: Language) {
-		this.config.currentLanguage = val;
-	}
-
-	static get supportedLanguages(): string[] {
-		return this.config.supportedLanguages;
-	}
-
-	static set supportedLanguages(val: string[]) {
-		this.config.supportedLanguages = val;
-	}
-
-	static get strings(): Record<string, string> {
-		return this.config.strings;
-	}
-
-	static set strings(val: Record<string, string>) {
-		this.config.strings = val;
-	}
-
-	static load(callback: () => void) {
-		this.setup(this.currentLanguage.mapping);
-		if (callback) callback();
-	}
-
-	private static setup(data: Record<string, string>): void {
-		this.strings = data;
-	}
+	private static setup(data: Record<string, string>): void { this.strings = data; }
 
 	static getString(key: string, values?: string[] | null): string {
-		if (!values)
-			values = null;
-
+		if (!values) values = null;
 		const str = this.getStringOrNull(key, values);
-		if (str === null) return `{${key}}`;
-
-		return str;
+		return str === null ? `{${key}}` : str;
 	}
 
 	private static getStringOrNull(key: string, args: string[] | null): string | null {
 		if (!args) return null;
-
-		let value = this.config.strings[key] || FALLBACK[key];
+		const value = this.config.strings[key];
 		if (!value) return null;
-
 		args = [value].concat(args);
 		return this.sprintf(...args);
 	}
 
-	static f(key: string, ...values: string[]): string {
-		return this.getString(key, values);
-	}
+	static f(key: string, ...values: string[]): string { return this.getString(key, values); }
 
 	private static regex = /%%|%(\d+\$)?([-+\'#0 ]*)(\*\d+\$|\*|\d+)?(\.(\*\d+\$|\*|\d+))?([scboxXuideEfFgG])/g;
 

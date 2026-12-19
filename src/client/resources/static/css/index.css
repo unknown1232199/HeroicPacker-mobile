@@ -2058,3 +2058,17 @@ body {
 	pointer-events: none;
 	user-select: none;
 }
+
+
+/* Preserve the current button design while improving Android WebView touch behavior. */
+.btn {
+	cursor: pointer;
+	touch-action: manipulation;
+	-webkit-tap-highlight-color: transparent;
+	-webkit-user-select: none;
+	user-select: none;
+}
+.btn:focus-visible {
+	outline: 2px solid currentColor;
+	outline-offset: 2px;
+}

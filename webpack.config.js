@@ -51,7 +51,10 @@ export default (_env, argv) => {
 				DEBUG: JSON.stringify(!production)
 			}),
 			new CopyPlugin({
-				patterns: [{ from: 'src/client/resources', to: '' }]
+				patterns: [
+					{ from: 'src/client/resources', to: '' },
+					{ from: 'src/client/locale/languages', to: 'locales' }
+				]
 			})
 		],
 		optimization: {

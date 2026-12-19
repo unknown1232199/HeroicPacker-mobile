@@ -1,4 +1,4 @@
-import * as FileSaver from 'file-saver';
+import Downloader from './utils/Downloader';
 import * as appInfo from '../../package.json';
 import APP from './APP';
 import I18 from './locale/I18';
@@ -213,7 +213,7 @@ export async function saveProject() {
 	Observer.emit(GLOBAL_EVENT.SHOW_PROCESSING);
 	try {
 		const blob = await writeProject(currentState(), appVersion);
-		FileSaver.saveAs(blob, projectFileName());
+		await Downloader.saveBlob(blob, projectFileName());
 		markSaved();
 	}
 	catch (e) {

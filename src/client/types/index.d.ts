@@ -26,6 +26,6 @@ declare type RenameEvent = {
 
 declare type FileData = {
 	name: string;
-	content: string;
+	content: string | Blob | Uint8Array;
 	base64: boolean;
 };

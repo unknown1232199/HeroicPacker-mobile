@@ -11,7 +11,7 @@ import type { PackerCombo } from 'api/packers/Packer';
 import type { LoadedImages, PackOptions, Rect } from 'api/types';
 import ErrorHandler from './ErrorHandler';
 import FunkinPackerApi from 'api/FunkinPackerApi';
-import { optimisePng } from './utils/PngOptimizer';
+import { optimisePngBlob } from './utils/PngOptimizer';
 import { getPackedSpriteOffsets, parseAnimationJson, transformAnimationJson } from 'api/utils/AnimateAtlas';
 import { AnimateTimeline } from 'api/utils/AnimateTimeline';
 import { buildCharacterFile, labelGroups, type CharacterFile, type CharacterFileFormat, type CharacterFrame } from 'api/utils/Character';
@@ -20,6 +20,18 @@ import { buildAnimationJson } from 'api/utils/AtlasExport';
 import { checkRepack, type CheckedSheet } from './utils/RepackChecker';
 
 const ANIMATION_FILE = "Animation.json";
+
+function canvasToBlob(canvas: HTMLCanvasElement, type: string): Promise<Blob> {
+  return new Promise((resolve, reject) => canvas.toBlob(blob => blob ? resolve(blob) : reject(new Error("Could not encode texture.")), type));
+}
+function blobToBase64(blob: Blob): Promise<string> {
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onload = () => { const value = String(reader.result || ""); resolve(value.substring(value.indexOf(",") + 1)); };
+    reader.onerror = () => reject(reader.error);
+    reader.readAsDataURL(blob);
+  });
+}
 
 let INSTANCE:APP;
 
@@ -169,133 +181,89 @@ class APP {
 		const fileName = this.packOptions.fileName;
 		const filterClass = getFilterByType(this.packOptions.filter);
 		const filter = new filterClass();
-
 		const files:FileData[] = [];
-
 		const textureFormat = this.packOptions.textureFormat ?? "png";
 		const pixelFormat = textureFormat === "png" ? "RGBA8888" : "RGB888";
-
 		const scale = this.packScale;
 		const optimizePNG = textureFormat === "png" && (this.packOptions.optimizePNG ?? true);
 		const sheetNames: string[] = [];
 		const checked: CheckedSheet[] = [];
-
 		let ix = 0;
 		for (const item of this.packResult) {
-
 			const fName = exporter.animateAtlas ? "spritemap" + (ix + 1) : fileName + (this.packResult.length > 1 ? "-" + ix : "");
 			sheetNames.push(fName);
-
 			const buffer = item.renderer.getBuffer();
-
-			let imageData = filter.apply(buffer).toDataURL(textureFormat === "png" ? "image/png" : "image/jpeg");
-			const parts = imageData.split(",");
-			parts.shift();
-			imageData = parts.join(",");
-
-			if (optimizePNG) {
-				try {
-					imageData = await optimisePng(imageData);
-				} catch (e) {
-					console.error("oxipng optimization failed, gotta use the unoptimized one!: " + e);
-				}
+			const outputCanvas = filter.apply(buffer);
+			let imageBlob = await canvasToBlob(outputCanvas, textureFormat === "png" ? "image/png" : "image/jpeg");
+			const pixelCount = buffer.width * buffer.height;
+			const safeToOptimize = pixelCount <= 4 * 1024 * 1024 && imageBlob.size <= 12 * 1024 * 1024;
+			if (optimizePNG && safeToOptimize) {
+				try { imageBlob = await optimisePngBlob(imageBlob); }
+				catch (e) { console.error("PNG optimization failed; retaining original texture.", e); }
+			} else if (optimizePNG && !safeToOptimize) {
+				console.info("Skipped PNG optimization for a large sheet to protect device memory.");
 			}
-
-			files.push({
-				name: `${fName}.${textureFormat}`,
-				content: imageData,
-				base64: true
-			});
-
+			const imageData = await blobToBase64(imageBlob);
+			files.push({ name: `${fName}.${textureFormat}`, content: imageBlob, base64: false });
 			const options:RenderSettings = {
-				imageName: `${fName}`,
-				imageFile: `${fName}.${textureFormat}`,
-				imageData,
-				spritePadding: this.packOptions.spritePadding ?? 3,
-				borderPadding: this.packOptions.borderPadding ?? 1,
-				format: pixelFormat,
-				textureFormat: textureFormat,
-				imageWidth: buffer.width,
-				imageHeight: buffer.height,
+				imageName: fName, imageFile: `${fName}.${textureFormat}`, imageData,
+				spritePadding: this.packOptions.spritePadding ?? 3, borderPadding: this.packOptions.borderPadding ?? 1,
+				format: pixelFormat, textureFormat, imageWidth: buffer.width, imageHeight: buffer.height,
 				removeFileExtension: this.packOptions.removeFileExtension ?? true,
 				prependFolderName: this.packOptions.prependFolderName ?? true,
-				base64Export: this.packOptions.base64Export ?? false,
-				scale,
-				changedScale: scale !== 1,
-				trimMode: this.packOptions.trimMode ?? "trim",
-
-				sortExportedRows: this.packOptions.sortExportedRows ?? true,
+				base64Export: this.packOptions.base64Export ?? false, scale, changedScale: scale !== 1,
+				trimMode: this.packOptions.trimMode ?? "trim", sortExportedRows: this.packOptions.sortExportedRows ?? true
 			};
-
 			try {
 				const content = await startExporter(this.api, exporter, item.data, options);
-				files.push({
-					name: fName + "." + exporter.fileExt,
-					content,
-					base64: false
-				});
+				files.push({ name: fName + "." + exporter.fileExt, content, base64: false });
 				checked.push({ data: item.data, buffer, content });
-			}
-			catch (e) {
+			} catch (e) {
 				TypedObserver.showMessage.emit(I18.f("EXPORTER_ERROR", ErrorHandler.translateError(e)));
-				console.error(e);
-				return;
+				console.error(e); return;
 			}
-
 			ix++;
+			Observer.emit(GLOBAL_EVENT.UPDATE_PROCESSING, { message: `Preparing texture ${ix} of ${this.packResult.length}...`, progress: 8 + ix / this.packResult.length * 64 });
 		}
-
 		const characterFile = this.packOptions.characterFile ?? "none";
 		const atlas = Boolean(exporter.animateAtlas);
 		const atlasName = fileName || "character";
 		const character = characterFile !== "none" && (atlas || (exporter.exporterName === "Sparrow" && !this.api.hasAnimation()))
-			? this.getCharacterFile(characterFile, atlas ? [atlasName] : sheetNames, atlas)
-			: null;
-
+			? this.getCharacterFile(characterFile, atlas ? [atlasName] : sheetNames, atlas) : null;
 		if (exporter.animateAtlas) {
 			try {
 				files.push({
 					name: files.some(file => file.name === ANIMATION_FILE) ? fileName + "-" + ANIMATION_FILE : ANIMATION_FILE,
 					content: this.api.hasAnimation() ? this.getPackedAnimation() : buildAnimationJson(this.packResult.map(sheet => sheet.data), {
-						name: fileName || "texture",
-						scale,
+						name: fileName || "texture", scale,
 						removeFileExtension: this.packOptions.removeFileExtension ?? true,
 						prependFolderName: this.packOptions.prependFolderName ?? true,
-						trimMode: this.packOptions.trimMode ?? "trim",
-						stored: this.api.getCharacterAnimations()
-					}),
-					base64: false
+						trimMode: this.packOptions.trimMode ?? "trim", stored: this.api.getCharacterAnimations()
+					}), base64: false
 				});
-			}
-			catch (e) {
+			} catch (e) {
 				TypedObserver.showMessage.emit(I18.f("EXPORTER_ERROR", ErrorHandler.translateError(e)));
-				console.error(e);
-				return;
+				console.error(e); return;
 			}
 		}
-
 		if (character) {
 			if (this.packOptions.modLayout) {
 				const folder = "images/" + character.imageFolder + (atlas ? atlasName + "/" : "");
 				for (const file of files) file.name = folder + file.name;
 			}
-
 			files.push({ name: character.name, content: character.content, base64: false });
 		}
-
-		await Downloader.run(files, this.packOptions.fileName);
-
+		await Downloader.run(files, this.packOptions.fileName, (message, progress) => {
+			Observer.emit(GLOBAL_EVENT.UPDATE_PROCESSING, { message, progress });
+		});
 		const checkable = exporter.exporterName === "Sparrow" && textureFormat === "png" && scale === 1 && filterClass === Filter && this.packOptions.trimMode !== "crop";
 		TypedObserver.repackCheck.emit(null);
-		if (checkable) {
-			setTimeout(() => TypedObserver.repackCheck.emit(checkRepack(checked, {
-				removeFileExtension: this.packOptions.removeFileExtension ?? true,
-				prependFolderName: this.packOptions.prependFolderName ?? true,
-				alphaThreshold: Math.max(0, Math.min(255, this.packOptions.alphaThreshold || 0))
-			})), 0);
-		}
+		if (checkable) setTimeout(() => TypedObserver.repackCheck.emit(checkRepack(checked, {
+			removeFileExtension: this.packOptions.removeFileExtension ?? true,
+			prependFolderName: this.packOptions.prependFolderName ?? true,
+			alphaThreshold: Math.max(0, Math.min(255, this.packOptions.alphaThreshold || 0))
+		})), 0);
 	}
-
 	getPackScale() {
 		return this.packScale;
 	}
