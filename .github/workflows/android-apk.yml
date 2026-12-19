@@ -290,7 +290,7 @@ jobs:
 
           # Keep the artwork and remove only the connected outer white canvas.
           mkdir -p "$RES/drawable-nodpi" "$RES/mipmap-anydpi-v26"
-          convert "$ICON" -fuzz 12% -fill none -draw "matte 0,0 floodfill" /tmp/heroic-transparent.png
+          convert "$ICON" -fuzz 12% -fill none -draw "color 0,0 floodfill" /tmp/heroic-transparent.png
 
           # Legacy launcher icons use the same artwork over a solid fallback background.
           for spec in "mdpi:48" "hdpi:72" "xhdpi:96" "xxhdpi:144" "xxxhdpi:192"; do
