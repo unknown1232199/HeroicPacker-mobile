@@ -31,6 +31,8 @@ class APP {
 	api: FunkinPackerApi;
 
 	private packQueued: boolean = false;
+	private packPromise: Promise<void> | null = null;
+	private exportInProgress: boolean = false;
 	private packScale: number = 1;
 
 	constructor() {
@@ -71,16 +73,22 @@ class APP {
 
 		if (keys.length > 0) {
 			Observer.emit(GLOBAL_EVENT.SHOW_PROCESSING);
-
-			if (this.packQueued) return;
 			this.packQueued = true;
 
-			setTimeout(() => {
-				this.packQueued = false;
-				this.doPack();
-			}, 0);
+			if (this.packPromise) return;
+
+			this.packPromise = (async () => {
+				while (this.packQueued) {
+					this.packQueued = false;
+					await this.doPack();
+				}
+			})().finally(() => {
+				this.packPromise = null;
+				if (this.packQueued) this.pack();
+			});
 		}
 		else {
+			this.packResult = null;
 			this.doPack();
 		}
 	}
@@ -119,22 +127,41 @@ class APP {
 			usedPacker: usedPacker,
 			scale: this.packScale
 		});
-		Observer.emit(GLOBAL_EVENT.HIDE_PROCESSING);
+		if (!this.packQueued && !this.exportInProgress) Observer.emit(GLOBAL_EVENT.HIDE_PROCESSING);
 	}
 
 	private onPackError = (err: MessageBoxData) => {
-		Observer.emit(GLOBAL_EVENT.HIDE_PROCESSING);
+		if (!this.packQueued && !this.exportInProgress) Observer.emit(GLOBAL_EVENT.HIDE_PROCESSING);
 		TypedObserver.showMessage.emit(err.description);
 	}
 
-	private startExport() {
-		if (!this.packResult || !this.packResult.length) {
-			TypedObserver.showMessage.emit(I18.f("NO_IMAGES_ERROR"));
-			return;
-		}
+	private startExport = async () => {
+		if (this.exportInProgress) return;
 
+		this.exportInProgress = true;
 		Observer.emit(GLOBAL_EVENT.SHOW_PROCESSING);
-		setTimeout(() => this.doExport(), 0);
+
+		try {
+			while (this.packPromise) {
+				const pendingPack = this.packPromise;
+				await pendingPack;
+			}
+
+			if (!this.packResult || !this.packResult.length) {
+				TypedObserver.showMessage.emit(I18.f("NO_IMAGES_ERROR"));
+				return;
+			}
+
+			await this.doExport();
+		}
+		catch (e: any) {
+			TypedObserver.showMessage.emit(I18.f("EXPORTER_ERROR", ErrorHandler.translateError(e)));
+			console.error("Export failed", e);
+		}
+		finally {
+			this.exportInProgress = false;
+			Observer.emit(GLOBAL_EVENT.HIDE_PROCESSING);
+		}
 	}
 
 	private async doExport() {
@@ -210,7 +237,6 @@ class APP {
 				checked.push({ data: item.data, buffer, content });
 			}
 			catch (e) {
-				Observer.emit(GLOBAL_EVENT.HIDE_PROCESSING);
 				TypedObserver.showMessage.emit(I18.f("EXPORTER_ERROR", ErrorHandler.translateError(e)));
 				console.error(e);
 				return;
@@ -242,7 +268,6 @@ class APP {
 				});
 			}
 			catch (e) {
-				Observer.emit(GLOBAL_EVENT.HIDE_PROCESSING);
 				TypedObserver.showMessage.emit(I18.f("EXPORTER_ERROR", ErrorHandler.translateError(e)));
 				console.error(e);
 				return;
@@ -258,8 +283,7 @@ class APP {
 			files.push({ name: character.name, content: character.content, base64: false });
 		}
 
-		Downloader.run(files, this.packOptions.fileName);
-		Observer.emit(GLOBAL_EVENT.HIDE_PROCESSING);
+		await Downloader.run(files, this.packOptions.fileName);
 
 		const checkable = exporter.exporterName === "Sparrow" && textureFormat === "png" && scale === 1 && filterClass === Filter && this.packOptions.trimMode !== "crop";
 		TypedObserver.repackCheck.emit(null);
