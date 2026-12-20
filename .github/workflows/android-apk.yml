@@ -71,6 +71,9 @@ jobs:
           console.log('Verified Capacitor appId:', verified.appId);
           NODE
 
+      - name: TypeScript validation
+        run: npm run typecheck
+
       - name: Build web app
         run: |
           APP_VERSION="$(node -p "require('./package.json').version")"

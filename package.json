@@ -27,6 +27,7 @@
 	"scripts": {
 		"start": "webpack serve",
 		"build": "webpack --mode production",
+		"typecheck": "tsc --noEmit",
 		"build:android": "npm run build && cap sync android"
 	},
 	"dependencies": {

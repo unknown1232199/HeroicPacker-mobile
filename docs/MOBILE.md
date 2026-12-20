@@ -37,3 +37,27 @@ The mobile app stores a compressed `.heroic` project snapshot in IndexedDB on-de
 ## Signing and updates
 
 The workflow uses the configured Android release signing secrets. Keep the same keystore and alias for future APK updates so Android can install them over the existing app.
+
+## Low-memory processing
+
+The mobile branch keeps the existing interface and runs the packing workflow locally. Performance work focuses on internal processing rather than visual changes:
+
+- Image trimming scans alpha bounds in one pass.
+- Lanczos scaling reuses a single premultiplied source row instead of allocating a full-image floating-point copy.
+- Bulk repacking calculates sheet dimensions before rendering and renders one output sheet at a time, avoiding a retained canvas for every sheet.
+- ZIP and image loaders use indexed iteration rather than repeatedly shifting large arrays.
+- Sheet-to-texture matching uses indexed queues to avoid repeatedly scanning and splicing the full image list.
+- Project manifests are written without unnecessary pretty-print whitespace.
+
+These changes reduce avoidable CPU work and peak temporary memory. They do not guarantee that every exceptionally large image can fit within a device's available memory; Android WebView and the operating system still impose device-specific limits.
+
+## Performance verification
+
+After an APK build, test on a lower-memory Android device with:
+1. A folder containing many small PNG sprites and matching XML/JSON files.
+2. A large PNG that exercises trimming and scaling.
+3. A ZIP containing several sheets for bulk optimization.
+4. A multi-sheet output to confirm the export remains correct.
+5. A saved `.heroic` project reopened after restarting the app.
+
+Compare output dimensions and sprite positions with the original workflow. The Android build workflow runs TypeScript validation before bundling.

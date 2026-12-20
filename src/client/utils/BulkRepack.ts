@@ -6,6 +6,7 @@ import { getPackedSpriteOffsets, transformAnimationJson } from 'api/utils/Animat
 import { buildAnimationJson } from 'api/utils/AtlasExport';
 import { fixManualOffsets, getDummyRect, setMaxSizesForSourceSize } from 'api/utils/common';
 import { ANIMATION_FILE, baseName, classify, cleanPath, outputPath, planJobs, readSheetMeta, splitSheet, stem, type InputFile, type Job } from 'api/utils/SheetJobs';
+import { getSheetSize } from 'api/utils/Frames';
 import type { LoadedImages, PackOptions } from 'api/types';
 import type { FileData } from 'types';
 import CustomImage from '../data/CustomImage';
@@ -174,9 +175,14 @@ export async function optimizeJob(job: Job, base: PackOptions, keepSmaller: bool
 		const optimizePNG = textureFormat === "png" && (options.optimizePNG ?? true);
 		const filterClass = getFilterByType(options.filter);
 
-		const buffers = packed.result.map(data => new TextureRenderer(data, options).getBuffer());
-		const after = buffers.reduce((sum, buffer) => sum + buffer.width * buffer.height, 0);
-		const afterSizes = buffers.map(buffer => buffer.width + "x" + buffer.height);
+		const afterSizes = packed.result.map(data => {
+			const size = getSheetSize(data, options);
+			return size.width + "x" + size.height;
+		});
+		const after = packed.result.reduce((sum, data) => {
+			const size = getSheetSize(data, options);
+			return sum + size.width * size.height;
+		}, 0);
 
 		const unchanged = packed.scale === 1 && textureFormat === "png" && filterClass === Filter;
 		if (keepSmaller && after >= before && unchanged && job.sheets.length && !job.loose.length) {
@@ -188,7 +194,7 @@ export async function optimizeJob(job: Job, base: PackOptions, keepSmaller: bool
 
 		for (let ix = 0; ix < packed.result.length; ix++) {
 			const data = packed.result[ix];
-			const buffer = buffers[ix];
+			const buffer = new TextureRenderer(data, options).getBuffer();
 			const fileName = exporter.animateAtlas ? "spritemap" + (ix + 1) : job.name + (packed.result.length > 1 ? "-" + ix : "");
 
 			let imageData = filter.apply(buffer).toDataURL(textureFormat === "png" ? "image/png" : "image/jpeg").split(",").pop();

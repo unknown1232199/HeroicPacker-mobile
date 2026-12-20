@@ -135,7 +135,7 @@ export function writeProject(state: ProjectState, appVersion: string): Promise<B
 		importedCharacter: state.importedCharacter,
 		repackInfo: state.repackInfo
 	};
-	zip.file(MANIFEST_FILE, JSON.stringify(manifest, null, "\t"));
+	zip.file(MANIFEST_FILE, JSON.stringify(manifest));
 
 	return zip.generateAsync({ type: "blob", compression: "DEFLATE", compressionOptions: { level: 1 } });
 }

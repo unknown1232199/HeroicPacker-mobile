@@ -151,23 +151,26 @@ export function scaleSprite(opt: ScaleSpriteOptions): ScaledSprite {
 
 	const src = readSource(opt, srcW, srcH);
 
-	const pre = new Float32Array(srcW * srcH * 4);
-	for (let i = 0; i < src.length; i += 4) {
-		const a = src[i + 3];
-		const f = a / 255;
-		pre[i] = src[i] * f;
-		pre[i + 1] = src[i + 1] * f;
-		pre[i + 2] = src[i + 2] * f;
-		pre[i + 3] = a;
-	}
-
 	const cx = computeContributions(dx0, dw, scale, originX, srcW);
 	const cy = computeContributions(dy0, dh, scale, originY, srcH);
 
 	const tmp = new Float32Array(dw * srcH * 4);
+	const premultipliedRow = new Float32Array(srcW * 4);
 	for (let y = 0; y < srcH; y++) {
 		const rowIn = y * srcW * 4;
 		const rowOut = y * dw * 4;
+
+		// Keep one premultiplied source row in memory instead of a full-image float buffer.
+		for (let x = 0; x < srcW; x++) {
+			const sourceOffset = rowIn + x * 4;
+			const rowOffset = x * 4;
+			const alpha = src[sourceOffset + 3];
+			const factor = alpha / 255;
+			premultipliedRow[rowOffset] = src[sourceOffset] * factor;
+			premultipliedRow[rowOffset + 1] = src[sourceOffset + 1] * factor;
+			premultipliedRow[rowOffset + 2] = src[sourceOffset + 2] * factor;
+			premultipliedRow[rowOffset + 3] = alpha;
+		}
 		for (let k = 0; k < dw; k++) {
 			let r = 0, g = 0, b = 0, a = 0;
 			const start = cx.starts[k];
@@ -175,11 +178,11 @@ export function scaleSprite(opt: ScaleSpriteOptions): ScaledSprite {
 			const wOff = cx.offsets[k];
 			for (let n = 0; n < count; n++) {
 				const w = cx.weights[wOff + n];
-				const p = rowIn + (start + n) * 4;
-				r += pre[p] * w;
-				g += pre[p + 1] * w;
-				b += pre[p + 2] * w;
-				a += pre[p + 3] * w;
+				const p = (start + n) * 4;
+				r += premultipliedRow[p] * w;
+				g += premultipliedRow[p + 1] * w;
+				b += premultipliedRow[p + 2] * w;
+				a += premultipliedRow[p + 3] * w;
 			}
 			const o = rowOut + k * 4;
 			tmp[o] = r; tmp[o + 1] = g; tmp[o + 2] = b; tmp[o + 3] = a;

@@ -14,6 +14,7 @@ class ZipLoader {
 	onEnd: ((data: LoadedImages) => void) | null;
 	zip: JSZip;
 	filesList: string[];
+	private fileIndex: number;
 
 	constructor() {
 		this.data = [];
@@ -21,6 +22,7 @@ class ZipLoader {
 		this.onEnd = null;
 		this.zip = null;
 		this.filesList = [];
+		this.fileIndex = 0;
 		this.loaded = {};
 		this.loadedCnt = 0;
 	}
@@ -28,6 +30,10 @@ class ZipLoader {
 	load = (file: File, onProgress: (loaded: number) => void, onEnd: (data: LoadedImages) => void) => {
 		this.onProgress = onProgress;
 		this.onEnd = onEnd;
+		this.loaded = {};
+		this.loadedCnt = 0;
+		this.filesList = [];
+		this.fileIndex = 0;
 
 		this.zip = new JSZip();
 		this.zip.loadAsync(file).then(
@@ -46,6 +52,7 @@ class ZipLoader {
 		const extensions = ["png", "jpg", "jpeg", "gif"];
 
 		this.filesList = [];
+		this.fileIndex = 0;
 		for(const name of files) {
 			const file = this.zip.files[name] as JSZip.JSZipObject;
 
@@ -63,12 +70,12 @@ class ZipLoader {
 	}
 
 	private loadNext = () => {
-		if(!this.filesList.length) {
+		if(this.fileIndex >= this.filesList.length) {
 			this.waitImages();
 			return;
 		}
 
-		const name = this.filesList.shift();
+		const name = this.filesList[this.fileIndex++];
 		if(!name) {
 			this.waitImages();
 			return;
@@ -120,7 +127,7 @@ class ZipLoader {
 		this.loadedCnt++;
 
 		if(this.onProgress) {
-			this.onProgress(this.loadedCnt / (this.loadedCnt + this.filesList.length));
+			this.onProgress(this.loadedCnt / (this.loadedCnt + this.filesList.length - this.fileIndex));
 		}
 
 		this.loadNext();

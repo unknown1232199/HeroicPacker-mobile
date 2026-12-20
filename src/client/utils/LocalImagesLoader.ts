@@ -9,6 +9,7 @@ class LocalImagesLoader {
 	data: File[];
 	loaded: LoadedImages;
 	loadedCnt: number;
+	private fileIndex: number;
 	onProgress: ((loaded: number) => void) | null;
 	onEnd: ((data: LoadedImages) => void) | null;
 	private readonly splitAnimations: boolean;
@@ -17,6 +18,7 @@ class LocalImagesLoader {
 		this.data = [];
 		this.loaded = {};
 		this.loadedCnt = 0;
+		this.fileIndex = 0;
 		this.splitAnimations = splitAnimations;
 
 		this.onProgress = null;
@@ -25,6 +27,9 @@ class LocalImagesLoader {
 
 	load = (data: ArrayLike<File>, onProgress:(loaded: number) => void, onEnd:(data: LoadedImages) => void) => {
 		this.data = [];
+		this.loaded = {};
+		this.loadedCnt = 0;
+		this.fileIndex = 0;
 
 		for (let i = 0; i < data.length; i++) {
 			this.data.push(data[i]);
@@ -37,32 +42,30 @@ class LocalImagesLoader {
 	}
 
 	private loadNext = () => {
-		if (!this.data.length) {
-			this.waitImages();
-			return;
+		const types = new Set(["image/png", "image/jpg", "image/jpeg", "image/gif"]);
+		let item: File | undefined;
+
+		while (this.fileIndex < this.data.length) {
+			const candidate = this.data[this.fileIndex++];
+			if (/\.fla$/i.test(candidate.name) || types.has(candidate.type)) {
+				item = candidate;
+				break;
+			}
 		}
 
-		let types = ["image/png", "image/jpg", "image/jpeg", "image/gif"];
-		let item = this.data.shift();
-
-		if(!item) {
-			this.loadNext();
+		if (!item) {
+			this.waitImages();
 			return;
 		}
 
 		if (/\.fla$/i.test(item.name)) {
 			this.loadFla(item);
 		}
-		else if (types.indexOf(item.type) >= 0) {
-			if (this.splitAnimations && mayBeAnimated(item.name)) {
-				this.loadAnimated(item);
-			}
-			else {
-				this.loadImage(item);
-			}
+		else if (this.splitAnimations && mayBeAnimated(item.name)) {
+			this.loadAnimated(item);
 		}
 		else {
-			this.loadNext();
+			this.loadImage(item);
 		}
 	}
 
@@ -107,6 +110,11 @@ class LocalImagesLoader {
 			this.loaded[item.name] = img;
 			this.onLoaded();
 		};
+		reader.onerror = () => {
+			console.error("Could not read image file:", item.name, reader.error);
+			this.onLoaded();
+		};
+		reader.onabort = () => this.onLoaded();
 
 		reader.readAsDataURL(item);
 	}
@@ -115,7 +123,7 @@ class LocalImagesLoader {
 		this.loadedCnt++;
 
 		if (this.onProgress) {
-			this.onProgress(this.loadedCnt / (this.loadedCnt + this.data.length));
+			this.onProgress(this.loadedCnt / (this.loadedCnt + this.data.length - this.fileIndex));
 		}
 
 		this.loadNext();

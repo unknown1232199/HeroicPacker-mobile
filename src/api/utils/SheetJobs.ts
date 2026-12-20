@@ -162,21 +162,48 @@ export function planJobs<T extends Uint8Array>(sorted: ClassifiedFiles<T>, merge
 	const skipped = sorted.skipped.slice();
 	const remaining = pictures.slice();
 	const sheets: Sheet<T>[] = [];
+	const pictureQueues = new Map<string, InputFile<T>[]>();
+	const pictureOffsets = new Map<string, number>();
 
+	for (const picture of pictures) {
+		const key = JSON.stringify([folderOf(picture.name), stem(picture.name).toLowerCase()]);
+		const queue = pictureQueues.get(key);
+		if (queue) queue.push(picture);
+		else pictureQueues.set(key, [picture]);
+	}
+
+	const usedPictures = new Set<InputFile<T>>();
 	for (const { file, splitter } of described) {
-		const folder = folderOf(file.name);
-		const wanted = stem(file.name).toLowerCase();
-		let index = remaining.findIndex(picture => folderOf(picture.name) === folder && stem(picture.name).toLowerCase() === wanted);
-		if (index < 0 && described.length === 1 && pictures.length === 1) index = 0;
+		const key = JSON.stringify([folderOf(file.name), stem(file.name).toLowerCase()]);
+		const queue = pictureQueues.get(key);
+		let picture: InputFile<T> | undefined;
+		if (queue) {
+			let offset = pictureOffsets.get(key) ?? 0;
+			while (offset < queue.length && usedPictures.has(queue[offset])) offset++;
+			if (offset < queue.length) {
+				picture = queue[offset];
+				pictureOffsets.set(key, offset + 1);
+			}
+		}
 
-		if (index < 0) {
+		if (!picture && described.length === 1 && pictures.length === 1 && !usedPictures.has(pictures[0])) {
+			picture = pictures[0];
+		}
+
+		if (!picture) {
 			skipped.push(`${file.name} has no png with the same name next to it`);
 			continue;
 		}
 
-		sheets.push({ file, picture: remaining[index], splitter });
-		remaining.splice(index, 1);
+		usedPictures.add(picture);
+		sheets.push({ file, picture, splitter });
 	}
+
+	let remainingCount = 0;
+	for (const picture of remaining) {
+		if (!usedPictures.has(picture)) remaining[remainingCount++] = picture;
+	}
+	remaining.length = remainingCount;
 
 	const isAtlas = (sheet: Sheet<T>) => sheet.splitter.splitterName === ATLAS_SPLITTER;
 
