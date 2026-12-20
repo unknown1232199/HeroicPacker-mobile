@@ -195,13 +195,18 @@ class APP {
 			const buffer = item.renderer.getBuffer();
 			const outputCanvas = filter.apply(buffer);
 			let imageBlob = await canvasToBlob(outputCanvas, textureFormat === "png" ? "image/png" : "image/jpeg");
-			const pixelCount = buffer.width * buffer.height;
-			const safeToOptimize = pixelCount <= 4 * 1024 * 1024 && imageBlob.size <= 12 * 1024 * 1024;
-			if (optimizePNG && safeToOptimize) {
-				try { imageBlob = await optimisePngBlob(imageBlob); }
-				catch (e) { console.error("PNG optimization failed; retaining original texture.", e); }
-			} else if (optimizePNG && !safeToOptimize) {
-				console.info("Skipped PNG optimization for a large sheet to protect device memory.");
+			if (optimizePNG) {
+				const originalSize = imageBlob.size;
+				try {
+					const optimisedBlob = await optimisePngBlob(imageBlob, 3);
+					imageBlob = optimisedBlob;
+					const savedBytes = originalSize - imageBlob.size;
+					console.info(
+						`PNG optimization completed: ${(originalSize / 1024).toFixed(1)} KB -> ${(imageBlob.size / 1024).toFixed(1)} KB (${savedBytes >= 0 ? savedBytes : -savedBytes} bytes ${savedBytes >= 0 ? 'saved' : 'added'}).`
+					);
+				} catch (e) {
+					console.error("PNG optimization failed; exporting the original PNG instead.", e);
+				}
 			}
 			const imageData = await blobToBase64(imageBlob);
 			files.push({ name: `${fName}.${textureFormat}`, content: imageBlob, base64: false });

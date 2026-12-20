@@ -1,12 +1,28 @@
-import init, { optimise } from '@jsquash/oxipng/codec/pkg/squoosh_oxipng.js';
-
-let wasmReady: ReturnType<typeof init> | undefined;
+import { optimise } from '@jsquash/oxipng';
 
 export async function optimisePngBlob(blob: Blob, level: number = 3): Promise<Blob> {
-  wasmReady ||= init();
-  await wasmReady;
-  const data = new Uint8Array(await blob.arrayBuffer());
-  const optimised = optimise(data, level, false, true);
+  if (blob.type && blob.type !== 'image/png') {
+    throw new Error(`OxiPNG only accepts PNG images, received: ${blob.type}`);
+  }
+
+  const input = await blob.arrayBuffer();
+  const optimised = await optimise(input, {
+    level,
+    interlace: false,
+    optimiseAlpha: true
+  });
+
+  const output = new Uint8Array(optimised);
+  const isPng = output.length >= 8 &&
+    output[0] === 0x89 && output[1] === 0x50 &&
+    output[2] === 0x4e && output[3] === 0x47 &&
+    output[4] === 0x0d && output[5] === 0x0a &&
+    output[6] === 0x1a && output[7] === 0x0a;
+
+  if (!isPng) {
+    throw new Error('OxiPNG returned an invalid PNG buffer.');
+  }
+
   return new Blob([optimised], { type: 'image/png' });
 }
 
