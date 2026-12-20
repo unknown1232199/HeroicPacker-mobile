@@ -14,4 +14,5 @@ export const languages: Language[] = [
 	{ lang: "pt-br", name: "português (brasil)" },
 	{ lang: "ca-fr", name: "français (canadien)" },
 	{ lang: "it", name: "italiano" },
+	{ lang: "id", name: "Bahasa Indonesia" },
 ] as const;
