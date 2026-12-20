@@ -22,7 +22,8 @@ class I18 {
 
 	static async load(callback: () => void) {
 		const loadFile = async (language: string): Promise<Record<string, string>> => {
-			const response = await fetch(`locales/${language}.json`, { cache: "no-cache" });
+			const localeUrl = new URL(`locales/${language}.json`, document.baseURI);
+			const response = await fetch(localeUrl.toString(), { cache: "force-cache" });
 			if (!response.ok) throw new Error(`Could not load locale ${language}: ${response.status}`);
 			return await response.json() as Record<string, string>;
 		};
